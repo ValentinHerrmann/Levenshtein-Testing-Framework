@@ -106,8 +106,7 @@ class MockTest {
 
             CallFixtures.Greeter withoutName = (CallFixtures.Greeter) w.newObjWithoutConstructor();
             assertThat(failure(withoutName::hello)).as(mocked)
-                    .isEqualTo("The abstract method name in class CallFixtures$" + mocked
-                            + " was called, but the test does not override it.");
+                    .isEqualTo("Method name in class CallFixtures$" + mocked + " is abstract (it has no implementation).");
         }
         assertThat(MockClasses.hasImplementation(CallFixtures.PoliteGreeter.class, "hello", new Class<?>[0])).isTrue();
         assertThat(MockClasses.hasImplementation(CallFixtures.PoliteGreeter.class, "name", new Class<?>[0])).isFalse();
@@ -121,7 +120,7 @@ class MockTest {
         W<Object> parent = fixture("Parent");
         MethodWrapper<Object, Integer> value = new MethodWrapper<>(parent, "value", int.class, "public");
         assertThat(failure(() -> fixture("FinalChild").mock().override(value, args -> 3)))
-                .isEqualTo("public int value() in class FinalChild: cannot be overridden (final)");
+                .isEqualTo("public int value() in class FinalChild must not be declared final.");
         assertThat(((CallFixtures.Parent) parent.mock().returning(value, 3).obj()).value()).isEqualTo(3);
     }
 
@@ -129,7 +128,7 @@ class MockTest {
     void privateMethodCannotBeOverridden() {
         MethodWrapper<Object, Integer> secret = new MethodWrapper<>(secretive, "secret", int.class, "private");
         assertThat(failure(() -> secretive.mock().override(secret, args -> 3)))
-                .isEqualTo("private int secret() in class CallFixtures$Secretive: cannot be overridden (private)");
+                .isEqualTo("private int secret() in class CallFixtures$Secretive must not be declared private.");
     }
 
     @Test
@@ -139,7 +138,7 @@ class MockTest {
         MethodWrapper<Object, Integer> open = new MethodWrapper<>(base, "open", int.class, "public");
         W<Object> child = new W<>("MockTest$ForeignChild", "io.github.valentinherrmann.levenshtein", "public", "static");
         assertThat(failure(() -> child.mock().override(secret, args -> 3)))
-                .isEqualTo("int secret() in class CallFixtures$ForeignBase: cannot be overridden (package-private)");
+                .isEqualTo("int secret() in class CallFixtures$ForeignBase must not be declared package-private.");
         MethodWrapper<Object, Integer> guarded = new MethodWrapper<>(base, "guarded", int.class, "protected");
         Mock<Object> mock = child.mock().returning(guarded, 5); // protected methods still can
         assertThat(((CallFixtures.ForeignBase) mock.obj()).open()).isEqualTo(6);
@@ -173,7 +172,7 @@ class MockTest {
         MethodWrapper<Object, Object> elementData =
                 new MethodWrapper<>(arrayList, "elementData", Object.class, new Class<?>[]{int.class});
         assertThat(failure(() -> arrayList.mock().override(elementData, args -> null)))
-                .endsWith("cannot be overridden (package-private)");
+                .endsWith("must not be declared package-private.");
     }
 
     @Test

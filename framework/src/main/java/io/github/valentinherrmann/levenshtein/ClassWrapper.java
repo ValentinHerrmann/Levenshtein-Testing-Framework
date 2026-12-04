@@ -665,7 +665,8 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
 
     /**
      * The constructor of the Byte Buddy subclass (created once) that calls the class's constructor with the given
-     * parameter types. Calling it runs the student's constructor, whose exceptions are not wrapped.
+     * parameter types. Calling it runs the student's constructor, whose exceptions are not wrapped. A constructor
+     * that a subclass cannot call (e.g. a private one) runs as well.
      *
      * @param types the parameter types of the student's constructor
      * @return the constructor of the generated subclass
@@ -675,7 +676,16 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
             if (dynamicSubclass == null) {
                 dynamicSubclass = MockClasses.instantiableSubclass(getClazz());
             }
-            return dynamicSubclass.getDeclaredConstructor(types);
+            try {
+                return dynamicSubclass.getDeclaredConstructor(types);
+            }
+            catch (NoSuchMethodException notImitated) {
+                if (getClazz().isInterface()) {
+                    throw notImitated;
+                }
+                // Byte Buddy imitates only the constructors a subclass may call
+                return MockClasses.constructorRunning(dynamicSubclass, getClazz().getDeclaredConstructor(types));
+            }
         }
         catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             return fail(Messages.CLASS_SUBCLASS_INSTANTIATION_FAILED.format(name.expected, Invocations.describe(e)));

@@ -77,11 +77,14 @@ drummerWrapper.setGuitarist().invokeOnSpecificObject(drummer, guitarist);
   types are converted, e.g. `args -> 7` for a `double` method). If the function throws, or returns `null`
   for a primitive return type, the call fails like a call that throws.
 * Methods without an override run the student's code, supervised by Ares. An abstract method
-  without an override fails with "The abstract method ... was called, but the test does not override it."
+  without an override fails with "Method ... in class ... is abstract (it has no implementation)."
 * The functions are test code, so Ares does not restrict them. They are called from student code, though,
   so keep them to plain computations.
 * A missing class or method fails with the usual `MISSING` message. A class or method that cannot be
-  overridden fails with a readable message, e.g. `Guitarist: cannot be overridden (final)`.
+  overridden fails with a readable message, e.g. `Class Guitarist must not be declared final.` A method of a
+  class that the mocked class does not extend or implement (e.g. the student left out `implements`) fails with
+  `Class Guitarist does not extend or implement Musician, so it has no method ...`; calling such a method on an
+  object (`invokeOnSpecificObject`) fails the same way.
   `calls`, `callCount`, `assertCalled` and `assertNotCalled` check the method in the same way, because calls
   of a `final`, `static` or `private` method cannot be counted.
 * Only `mock()` records calls. The objects of `newObjOverriding` and `newObjWithoutConstructor` do not, since

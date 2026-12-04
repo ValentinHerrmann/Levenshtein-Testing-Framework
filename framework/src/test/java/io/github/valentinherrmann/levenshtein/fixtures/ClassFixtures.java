@@ -66,6 +66,19 @@ public final class ClassFixtures {
         }
     }
 
+    /** A utility class that a student declared abstract: its private constructor cannot be called by a subclass. */
+    public abstract static class AbstractUtility {
+        private AbstractUtility() {
+            throw new UnsupportedOperationException("utility");
+        }
+    }
+
+    /** Like {@link AbstractUtility}, but the private constructor does not throw. */
+    public abstract static class AbstractSilentUtility {
+        private AbstractSilentUtility() {
+        }
+    }
+
     /** A concrete class without a no-argument constructor. */
     public static class NoDefaultCtor {
         public NoDefaultCtor(String name) { }

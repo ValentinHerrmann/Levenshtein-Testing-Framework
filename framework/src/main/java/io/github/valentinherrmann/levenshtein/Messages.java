@@ -197,12 +197,12 @@ public enum Messages {
     // -------------------------------------------------------------------------
 
     /**
-     * Shown when a class cannot be subclassed for a mock.
+     * Shown when a class cannot be subclassed for a mock (the student declared it so).
      * Placeholders: (1) class name, (2) reason (e.g. {@code final}, {@code record}, {@code enum}, {@code sealed}).
      */
     MOCK_CLASS_NOT_OVERRIDABLE(
-            "%s: kann nicht überschrieben werden (%s)",
-            "%s: cannot be overridden (%s)"),
+            "Klasse %s darf nicht als %s deklariert sein.",
+            "Class %s must not be declared %s."),
 
     /**
      * Shown when an enum should be created without a constructor.
@@ -213,28 +213,30 @@ public enum Messages {
             "%s: objects of an enum cannot be created"),
 
     /**
-     * Shown when a method cannot be overridden in a mock.
+     * Shown when a method cannot be overridden in a mock (the student declared it so).
      * Placeholders: (1) method signature, (2) class name, (3) reason (e.g. {@code final}, {@code static}).
      */
     MOCK_METHOD_NOT_OVERRIDABLE(
-            "%s in Klasse %s: kann nicht überschrieben werden (%s)",
-            "%s in class %s: cannot be overridden (%s)"),
+            "%s in Klasse %s darf nicht als %s deklariert sein.",
+            "%s in class %s must not be declared %s."),
 
     /**
-     * Shown when a method wrapper of another class is used for a mock (e.g. the class does not extend it).
-     * Placeholders: (1) method signature, (2) class of the method, (3) class of the mock.
+     * Shown when a method of another class is overridden in a mock or called on an object whose class does not
+     * extend or implement that class (e.g. a missing {@code implements}).
+     * Placeholders: (1) method signature, (2) class of the method, (3) class of the mock or object.
      */
     MOCK_METHOD_NOT_IN_CLASS(
-            "%s aus Klasse %s gehört nicht zur Klasse %s und kann dort nicht überschrieben werden",
-            "%s of class %s does not belong to class %s and cannot be overridden there"),
+            "Klasse %3$s erbt nicht von %2$s bzw. implementiert %2$s nicht und hat daher keine Methode %1$s.",
+            "Class %3$s does not extend or implement %2$s, so it has no method %1$s."),
 
     /**
-     * Shown when student code calls an abstract method that the test did not override.
+     * Shown when an abstract method of a mock is called that the test did not override (the student declared it
+     * abstract or did not implement it).
      * Placeholders: (1) method name, (2) class name.
      */
     MOCK_ABSTRACT_NOT_OVERRIDDEN(
-            "Die abstrakte Methode %s in Klasse %s wurde aufgerufen, aber vom Test nicht überschrieben.",
-            "The abstract method %s in class %s was called, but the test does not override it."),
+            "Die Methode %s in Klasse %s ist abstrakt (sie hat keine Implementierung).",
+            "Method %s in class %s is abstract (it has no implementation)."),
 
     /**
      * Shown when a method was not called as often as expected.

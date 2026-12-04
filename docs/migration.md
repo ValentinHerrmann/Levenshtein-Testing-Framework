@@ -11,6 +11,23 @@ If you start a new exam, you do not need this page: the other guides describe th
 | 2000.0.0 | First release on Ares 2 and Java 25 |
 | 1000.0.0 | Last release on Ares 1 (`0260.9.0` was published by accident instead of `0.9.0`; `1000.0.0` acts as `1.0.0`) |
 
+## Unreleased
+
+Changes since 2026.12.0. Existing tests need no change; only student-facing texts change.
+
+* **Readable texts for mocks and foreign methods**: "cannot be overridden (final)" is now "must not be declared
+  final", an abstract method without override reads "Method m in class C is abstract (it has no
+  implementation)", and a method of a class that the object or mock does not extend or implement reads "Class
+  C does not extend or implement S, so it has no method ..." (before: Ares' "parameters do not match the
+  required signature" when calling it).
+* **Private constructor of an abstract class runs**: `invoke` and `invokeExpectingException` on a constructor
+  that a subclass cannot call (e.g. a student declared a utility class `abstract`) run the student's
+  constructor instead of failing with `NoSuchMethodException`. "no exception was thrown" no longer names the
+  generated subclass.
+* **Exception messages**: the module and class loader part of a JVM message (`(A and B are in unnamed module
+  of loader 'app')`) is left out; a failure of the framework raised inside student code is shown without the
+  `AssertionError:` prefix.
+
 ## Upgrading to 2026.11.1
 
 The changes since 2000.0.0, for test suites written against 2000.0.0 or 2026.11.0. Coming from 1000.x, first

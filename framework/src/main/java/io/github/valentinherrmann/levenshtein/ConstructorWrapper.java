@@ -329,8 +329,7 @@ public class ConstructorWrapper<T> extends Wrapper<T>
                 .expectedText(Messages.FAILURE_EXPECTED_EXCEPTION.format(expected.getSimpleName()));
         try {
             Invocations.newInstance(target, withOuterInstance(checked));
-            failure.actualText(Messages.NOTHING_THROWN.get()
-                    + (dynamic ? " (" + target.getDeclaringClass().getSimpleName() + ")" : ""));
+            failure.actualText(Messages.NOTHING_THROWN.get());
         }
         catch (Throwable t) {
             if (Invocations.isExpected(expected, t)) {
