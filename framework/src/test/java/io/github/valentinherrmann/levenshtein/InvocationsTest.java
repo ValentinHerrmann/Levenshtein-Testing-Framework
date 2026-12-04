@@ -49,6 +49,12 @@ class InvocationsTest {
         assertThat(Invocations.describe(new IllegalArgumentException(" "))).isEqualTo("IllegalArgumentException");
         assertThat(Invocations.describe(new ExceptionInInitializerError(new IllegalStateException("static"))))
                 .isEqualTo("ExceptionInInitializerError: IllegalStateException: static");
+        assertThat(Invocations.describe(new ClassCastException("class a.A cannot be cast to class a.B"
+                + " (a.A and a.B are in unnamed module of loader 'app')")))
+                .isEqualTo("ClassCastException: class a.A cannot be cast to class a.B");
+        // a failure of the framework raised inside student code shows only its text
+        assertThat(Invocations.describe(new AssertionError("Method m in class C is abstract")))
+                .isEqualTo("Method m in class C is abstract");
     }
 
     @Test

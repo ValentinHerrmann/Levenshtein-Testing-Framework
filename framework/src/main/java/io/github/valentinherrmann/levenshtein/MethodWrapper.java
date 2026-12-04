@@ -487,7 +487,13 @@ public class MethodWrapper<T, R> extends Wrapper<T>
         if (Modifier.isStatic(method.getModifiers())) {
             return null;
         }
-        return obj != null ? obj : getParentClassWrapper().getObj();
+        Object target = obj != null ? obj : getParentClassWrapper().getObj();
+        if (target != null && !method.getDeclaringClass().isInstance(target)) {
+            // e.g. a method of an interface on an object of a class that misses "implements"
+            fail(Messages.MOCK_METHOD_NOT_IN_CLASS.format(actualToString(), getParentClassWrapper().getExpectedName(),
+                    Invocations.studentClass(target.getClass()).getSimpleName()));
+        }
+        return target;
     }
 
     /**

@@ -186,13 +186,26 @@ class ConstructorWrapperTest {
             assertThat(e).hasMessage("negative: -1");
             assertThatThrownBy(() -> c.invokeExpectingException(IllegalArgumentException.class, 4))
                     .isInstanceOf(AssertionError.class)
-                    .hasMessageContaining("Actual:   no exception was thrown (")
+                    .hasMessageEndingWith("Actual:   no exception was thrown")
+                    .hasMessageNotContaining("ByteBuddy")
                     .hasMessageContaining("Input:    4");
             // invoke still reports the exception as a failure
             assertThatThrownBy(() -> c.invoke(-1))
                     .isInstanceOf(AssertionError.class)
                     .hasMessageContaining("negative: -1");
             assertThat(c.invoke(4)).isInstanceOf(ClassFixtures.AbstractValidating.class);
+        }
+
+        @Test
+        void privateConstructorOfAbstractClassRuns() {
+            W<Object> utility = classFixture("AbstractUtility", "public static abstract");
+            assertThat(ctor(utility, "private").invokeExpectingException(UnsupportedOperationException.class))
+                    .hasMessage("utility");
+            W<Object> silent = classFixture("AbstractSilentUtility", "public static abstract");
+            assertThatThrownBy(() -> ctor(silent, "private").invokeExpectingException(UnsupportedOperationException.class))
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessageEndingWith("Actual:   no exception was thrown")
+                    .hasMessageNotContaining("ByteBuddy");
         }
     }
 

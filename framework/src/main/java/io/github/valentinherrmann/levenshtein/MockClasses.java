@@ -3,6 +3,7 @@ package io.github.valentinherrmann.levenshtein;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -155,6 +156,18 @@ final class MockClasses {
      */
     static Class<?> instantiableSubclass(Class<?> base) {
         return define(base, () -> new ByteBuddy().subclass(base).make()).type();
+    }
+
+    /**
+     * A constructor that creates an object of {@code sub} and runs {@code constructor} of one of its superclasses,
+     * also one that {@code sub} itself could not call (e.g. a private constructor of an abstract class).
+     *
+     * @param sub a concrete subclass of the declaring class of {@code constructor}
+     * @param constructor the constructor to run, with its own parameter types
+     * @return the constructor
+     */
+    static Constructor<?> constructorRunning(Class<?> sub, Constructor<?> constructor) {
+        return ReflectionFactory.getReflectionFactory().newConstructorForSerialization(sub, constructor);
     }
 
     /**

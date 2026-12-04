@@ -1182,20 +1182,30 @@ class WrapperRegressionTest {
         }
 
         @Test
+        void methodOfAClassThatTheObjectDoesNotExtendIsReportedReadably() {
+            String expected = "Class Guitarist does not extend or implement Fixtures$Drummer, so it has no method";
+            assertThat(failure(() -> drummerLoudness.invokeOnSpecificObject(guitarist.newObjWithoutConstructor(), 1, 2)))
+                    .startsWith(expected)
+                    .doesNotContain("parameters do not match");
+            assertThat(failure(() -> drummerLoudness.invokeOnSpecificObject(guitarist.mock().obj(), 1, 2)))
+                    .startsWith(expected);
+        }
+
+        @Test
         void notOverridableIsReportedReadably() {
             MethodWrapper<Object, Integer> tune = new MethodWrapper<>(guitarist, "tune", int.class, "public", "final");
             assertThat(failure(() -> guitarist.mock().override(tune, args -> 1)))
-                    .isEqualTo("public final int tune() in class Fixtures$Guitarist: cannot be overridden (final)");
+                    .isEqualTo("public final int tune() in class Fixtures$Guitarist must not be declared final.");
             MethodWrapper<Object, Integer> count = new MethodWrapper<>(guitarist, "count", int.class, "public", "static");
-            assertThat(failure(() -> guitarist.mock().override(count, args -> 1))).endsWith("cannot be overridden (static)");
+            assertThat(failure(() -> guitarist.mock().override(count, args -> 1))).endsWith("must not be declared static.");
             assertThat(failure(() -> nested("FinalCar", "public static final").mock()))
-                    .isEqualTo("Fixtures$FinalCar: cannot be overridden (final)");
-            assertThat(failure(() -> nested("Point", "public static final").mock())).endsWith("(record)");
-            assertThat(failure(() -> nested("Color", "public static final").mock())).endsWith("(enum)");
+                    .isEqualTo("Class Fixtures$FinalCar must not be declared final.");
+            assertThat(failure(() -> nested("Point", "public static final").mock())).endsWith("declared record.");
+            assertThat(failure(() -> nested("Color", "public static final").mock())).endsWith("declared enum.");
             assertThat(failure(() -> nested("Color", "public static final").newObjWithoutConstructor()))
                     .contains("objects of an enum cannot be created");
             assertThat(failure(() -> drummer.mock().override(getName, args -> "x")))
-                    .contains("does not belong to class Fixtures$Drummer");
+                    .contains("Class Fixtures$Drummer does not extend or implement");
         }
 
         @Test
@@ -1292,10 +1302,10 @@ class WrapperRegressionTest {
             MethodWrapper<Object, Integer> tune = new MethodWrapper<>(guitarist, "tune", int.class, "public", "final");
             MethodWrapper<Object, Integer> count = new MethodWrapper<>(guitarist, "count", int.class, "public", "static");
             Mock<Object> g = guitarist.mock();
-            assertThat(failure(() -> g.assertNotCalled(tune))).endsWith("cannot be overridden (final)");
-            assertThat(failure(() -> g.assertCalled(count, 1))).endsWith("cannot be overridden (static)");
-            assertThat(failure(() -> g.calls(tune))).endsWith("cannot be overridden (final)");
-            assertThat(failure(() -> g.callCount(drummerLoudness))).contains("does not belong to class Fixtures$Guitarist");
+            assertThat(failure(() -> g.assertNotCalled(tune))).endsWith("must not be declared final.");
+            assertThat(failure(() -> g.assertCalled(count, 1))).endsWith("must not be declared static.");
+            assertThat(failure(() -> g.calls(tune))).endsWith("must not be declared final.");
+            assertThat(failure(() -> g.callCount(drummerLoudness))).contains("Class Fixtures$Guitarist does not extend or implement");
         }
 
         @Test
@@ -1350,8 +1360,7 @@ class WrapperRegressionTest {
             assertThat(a).isInstanceOf(Fixtures.AbstractWithProtectedCtor.class);
             assertThat(name.invokeOnSpecificObject(a)).isNull();
             assertThat(failure(() -> cost.invokeOnSpecificObject(a)))
-                    .contains("The abstract method cost in class Fixtures$AbstractWithProtectedCtor was called,"
-                            + " but the test does not override it.");
+                    .contains("Method cost in class Fixtures$AbstractWithProtectedCtor is abstract (it has no implementation).");
             Object withCost = abstr.newObjOverriding(Map.of(cost, args -> 3.5));
             assertThat(cost.invokeOnSpecificObject(withCost)).isEqualTo(3.5);
 
@@ -1406,7 +1415,7 @@ class WrapperRegressionTest {
                     new MethodWrapper<>(abstr, "times", double.class, new Class<?>[]{int.class}, "public");
             Object obj = abstr.newObjWithoutConstructor();
             assertThat(failure(() -> times.invokeOnSpecificObjectWithContext(() -> "Scenario 3", obj, 4)))
-                    .startsWith("Scenario 3\nThe abstract method cost in class Fixtures$AbstractCaller was called")
+                    .startsWith("Scenario 3\nMethod cost in class Fixtures$AbstractCaller is abstract")
                     .endsWith("Arguments: (4)");
         }
 
