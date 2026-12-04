@@ -419,13 +419,28 @@ public abstract class Wrapper<T>
             case DEVIATES -> Messages.WRAPPER_DEVIATION.format(
                     getParentClassWrapper().name.expected, expectedToString(), actualToString()
             ) + modifierNotes();
-            case MISSING -> Messages.WRAPPER_MISSING.format(
-                    getParentClassWrapper().name.expected, expectedToString()
-            );
+            case MISSING -> foundWithOtherType()
+                    ? Messages.WRAPPER_DEVIATION.format(
+                            getParentClassWrapper().name.expected, expectedToString(), actualToString()
+                    ) + Messages.TYPE_MISMATCH.get() + "\n" + modifierNotes()
+                    : Messages.WRAPPER_MISSING.format(
+                            getParentClassWrapper().name.expected, expectedToString()
+                    );
             case UNCHECKED -> Messages.WRAPPER_UNCHECKED.format(
                     getParentClassWrapper().name.expected, expectedToString()
             );
         };
+    }
+
+    /**
+     * Whether a {@link Existence#MISSING} element was found by its name, but a type does not match (attribute
+     * type, return type or parameter types). It stays unusable, but {@link #toString()} reports it as a deviation
+     * that shows the student's signature.
+     *
+     * @return true if the element exists with another type
+     */
+    protected boolean foundWithOtherType() {
+        return false;
     }
 
     /**

@@ -91,6 +91,19 @@ class ConstructorWrapperTest {
         }
 
         @Test
+        void constructorWithOtherParameterTypesIsReportedAsDeviation() {
+            W<Object> garage = classFixture("Garage", "public static");
+            ConstructorWrapper<Object> swapped = ctor(garage, "public", String.class, int.class);
+            assertThat(swapped.getOverallExistence()).isEqualTo(MISSING); // not usable in behaviour tests
+            assertThat(swapped.toString())
+                    .contains("DEVIATION in ClassFixtures$Garage")
+                    .contains("public ClassFixtures$Garage(String, int)")
+                    .contains("public ClassFixtures$Garage(int, String)")
+                    .contains("type does not match");
+            assertThat(ctor(garage, "public", String.class, int.class, int.class).toString()).contains("MISSING in");
+        }
+
+        @Test
         void actualParameterTypesTriggerTheLookup() {
             ConstructorWrapper<Object> c = ctor(classFixture("Overloads", "public static"), "public", int.class);
             assertThat(c.getActualParamTypes()).containsExactly(Integer.class); // first call on a fresh wrapper

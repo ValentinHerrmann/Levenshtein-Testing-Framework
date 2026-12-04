@@ -366,6 +366,11 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
     }
 
     @Override
+    protected boolean foundWithOtherType() {
+        return field != null && type.existence == MISSING;
+    }
+
+    @Override
     public String expectedToString() {
         String t = typeRef == null ? "<missing>" : typeRef.expectedSimpleName();
         return String.format("%s %s %s", modifiers.expected, t, name.expected).trim();

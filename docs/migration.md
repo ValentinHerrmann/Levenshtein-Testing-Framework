@@ -24,6 +24,11 @@ Changes since 2026.12.0. Existing tests need no change; only student-facing text
   that a subclass cannot call (e.g. a student declared a utility class `abstract`) run the student's
   constructor instead of failing with `NoSuchMethodException`. "no exception was thrown" no longer names the
   generated subclass.
+* **Another type is a deviation in the report**: an attribute, method or constructor that is found by its
+  name (or, for a constructor, its number of parameters) but has another type is reported as `DEVIATION`
+  with the student's signature and "type does not match: not used for further testing", instead of
+  `MISSING` without it. Its verdict stays `MISSING`, so scores do not change. See
+  [How Matching Works](matching.md#a-found-element-with-another-type).
 * **Exception messages**: the module and class loader part of a JVM message (`(A and B are in unnamed module
   of loader 'app')`) is left out; a failure of the framework raised inside student code is shown without the
   `AssertionError:` prefix.
