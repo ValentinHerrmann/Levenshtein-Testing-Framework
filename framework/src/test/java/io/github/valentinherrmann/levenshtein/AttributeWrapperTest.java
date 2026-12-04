@@ -146,6 +146,19 @@ class AttributeWrapperTest {
         }
 
         @Test
+        void attributeWithAnotherTypeIsReportedAsDeviation() {
+            LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+            AttributeWrapper<Object, Integer> text = attribute(modifiers, "text", int.class, "private");
+            assertThat(text.getOverallExistence()).isEqualTo(MISSING); // not usable in behaviour tests
+            assertThat(text.toString())
+                    .contains("DEVIATION in BaseFixtures$Modifiers")
+                    .contains("private int text")
+                    .contains("private String text")
+                    .contains("type does not match")
+                    .doesNotContain("MISSING");
+        }
+
+        @Test
         void wrapperToStringDependsOnTheState() {
             LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
             assertThat(attribute(modifiers, "publicField", int.class, "public")).hasToString("public int publicField");

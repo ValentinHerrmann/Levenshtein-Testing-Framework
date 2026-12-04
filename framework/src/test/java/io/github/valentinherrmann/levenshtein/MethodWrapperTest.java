@@ -88,6 +88,25 @@ class MethodWrapperTest {
     }
 
     @Test
+    void methodWithAnotherTypeIsReportedAsDeviation() {
+        LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+        W<Object> typos = new W<>("Fixtures$Typos", "public", "static"); // has int add(Integer, Integer)
+        MethodWrapper<Object, Integer> add =
+                new MethodWrapper<>(typos, "add", int.class, new Class<?>[]{String.class, String.class}, "public");
+        assertThat(add.getOverallExistence()).isEqualTo(MISSING); // not usable in behaviour tests
+        assertThat(add.getActualName()).isNull();
+        assertThat(add.toString())
+                .contains("DEVIATION in Fixtures$Typos")
+                .contains("public int add(String, String)")
+                .contains("public int add(Integer, Integer)")
+                .contains("type does not match");
+        MethodWrapper<Object, String> speed = new MethodWrapper<>(typos, "getMinSpeed", String.class, "public");
+        assertThat(speed.getOverallExistence()).isEqualTo(MISSING);
+        assertThat(speed.toString()).contains("public int getMinSpeed()").contains("type does not match");
+        assertThat(new MethodWrapper<>(typos, "xyz", int.class, "public").toString()).contains("MISSING in");
+    }
+
+    @Test
     void incompatibleParametersAreNotMatched() {
         W<Object> typos = new W<>("Fixtures$Typos", "public", "static"); // has int add(Integer, Integer)
         assertThat(new MethodWrapper<>(typos, "add", int.class, new Class<?>[]{String.class, String.class}, "public")

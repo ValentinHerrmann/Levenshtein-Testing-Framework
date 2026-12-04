@@ -54,6 +54,12 @@ public class MethodWrapper<T, R> extends Wrapper<T>
     private Method method;
 
     /**
+     * A method with the expected name (within the threshold) whose parameter types do not match, if
+     * {@link #method} is missing: only shown in {@link #toString()}, never used.
+     */
+    private Method otherTypes;
+
+    /**
      * Constructs a new MethodWrapper for verifying a class method.
      *
      * @param parentClass the class wrapper containing this method
@@ -279,6 +285,16 @@ public class MethodWrapper<T, R> extends Wrapper<T>
                         .thenComparingInt(m -> parameterDeviation(m.getParameterTypes()))
                         .thenComparing(Method::getName))
                 .orElse(null);
+        if (best == null) {
+            otherTypes = Arrays.stream(declared)
+                    .filter(m -> !m.isSynthetic() && !m.isBridge())
+                    .filter(m -> !claimedByOthers.contains(signatureKey(m)))
+                    .filter(m -> isNameWithinDeviation(name.expected, m.getName(), LevenshteinSettings.getMethodNameDeviationThreshold()))
+                    .min(Comparator.<Method>comparingInt(m -> levenshteinDistance(name.expected, m.getName()))
+                            .thenComparingInt(m -> Math.abs(m.getParameterCount() - paramTypes.length))
+                            .thenComparing(Method::getName))
+                    .orElse(null);
+        }
         if (best != null) {
             method = best;
             name.actual = best.getName();
@@ -337,6 +353,11 @@ public class MethodWrapper<T, R> extends Wrapper<T>
     @Override
     protected void parseExistence() {
         parseExistence(name, params, returnType, modifiers);
+    }
+
+    @Override
+    protected boolean foundWithOtherType() {
+        return method != null ? returnType.existence == MISSING || params.existence == MISSING : otherTypes != null;
     }
 
     /**
@@ -568,15 +589,16 @@ public class MethodWrapper<T, R> extends Wrapper<T>
 
     @Override
     public String actualToString() {
-        if(method == null) {
+        Method shown = method != null ? method : otherTypes;
+        if(shown == null) {
             return "<missing>";
         }
         return String.format(
                 "%s %s %s(%s)",
-                modifiers.actual,
-                method.getReturnType().getSimpleName(),
-                method.getName(),
-                typeNames(method.getParameterTypes())
+                method != null ? modifiers.actual : Modifier.toString(shown.getModifiers() & relevantModifierMask()),
+                shown.getReturnType().getSimpleName(),
+                shown.getName(),
+                typeNames(shown.getParameterTypes())
         ).trim();
     }
 }

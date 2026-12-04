@@ -44,6 +44,15 @@ A lookup always has **two phases**, and the order matters:
 So a method with the right name and parameters but the wrong return type is found, and reported as a
 return-type problem. It is not reported as a missing method.
 
+### A found element with another type
+
+An element whose type does not match stays `MISSING`: behavioural tests cannot use it. Its structural
+report still shows it as a `DEVIATION` with the student's signature and the line "type does not match: not
+used for further testing", so the student sees what to change. This covers an attribute with another type
+(e.g. `ArrayList<String>` for `String[]`, `Boolean[]` for `boolean[]`), a method with another return type,
+and, if nothing else qualifies, the closest method by name with other parameter types or a constructor with
+as many parameters but other types. Elements that are not found at all are still reported as `MISSING`.
+
 Each wrapper looks up its element **once**, on first use, inside a supervised test. Only members *declared in
 the class itself* are considered, not inherited ones (see [Methods](#methods)).
 

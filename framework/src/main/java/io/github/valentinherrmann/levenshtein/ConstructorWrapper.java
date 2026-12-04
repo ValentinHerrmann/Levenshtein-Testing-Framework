@@ -49,6 +49,12 @@ public class ConstructorWrapper<T> extends Wrapper<T>
     private Class<?> outerType;
 
     /**
+     * A constructor with as many parameters as expected but other types, if {@link #constructor} is missing:
+     * only shown in {@link #toString()}, never used.
+     */
+    private Constructor<?> otherTypes;
+
+    /**
      * Constructs a new ConstructorWrapper for verifying a class constructor.
      *
      * @param parentClass the class wrapper containing this constructor
@@ -146,6 +152,7 @@ public class ConstructorWrapper<T> extends Wrapper<T>
         }
         else {
             existence = params.existence = modifiers.existence = MISSING;
+            otherTypes = clazz == null ? null : otherTypesCandidate(clazz);
         }
     }
 
@@ -356,6 +363,39 @@ public class ConstructorWrapper<T> extends Wrapper<T>
         parseExistence(params, modifiers);
     }
 
+    @Override
+    protected boolean foundWithOtherType() {
+        return constructor == null && otherTypes != null;
+    }
+
+    /**
+     * @return the constructor with as many parameters as expected and the fewest other types, or null
+     */
+    private Constructor<?> otherTypesCandidate(Class<T> clazz) {
+        Constructor<?> best = null;
+        int bestDiffering = Integer.MAX_VALUE;
+        try {
+            for (Constructor<?> candidate : clazz.getDeclaredConstructors()) {
+                Class<?>[] types = candidate.getParameterTypes();
+                if (candidate.isSynthetic() || types.length != paramTypes.length) {
+                    continue;
+                }
+                int differing = 0;
+                for (int i = 0; i < types.length; i++) {
+                    differing += types[i].equals(paramTypes[i]) ? 0 : 1;
+                }
+                if (differing < bestDiffering) {
+                    best = candidate;
+                    bestDiffering = differing;
+                }
+            }
+        }
+        catch (LinkageError ignored) {
+            // treated as missing
+        }
+        return best;
+    }
+
     private static String typeNames(Class<?>[] types) {
         return Arrays.stream(types).map(Class::getSimpleName).collect(Collectors.joining(", "));
     }
@@ -386,14 +426,15 @@ public class ConstructorWrapper<T> extends Wrapper<T>
     @Override
     public String actualToString() {
         ensureChecked();
-        if(constructor == null) {
+        Constructor<?> shown = constructor != null ? constructor : otherTypes;
+        if(shown == null) {
             return "<missing>";
         }
         return String.format(
                 "%s %s(%s)",
-                modifiers.actual,
+                constructor != null ? modifiers.actual : Modifier.toString(shown.getModifiers() & relevantModifierMask()),
                 getParentClassWrapper().name.actual,
-                typeNames(constructor.getParameterTypes())
+                typeNames(shown.getParameterTypes())
         ).trim();
     }
 

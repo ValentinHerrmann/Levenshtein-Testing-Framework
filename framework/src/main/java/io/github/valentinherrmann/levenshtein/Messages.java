@@ -67,6 +67,14 @@ public enum Messages {
             "missing modifier: %s"),
 
     /**
+     * Appended to a deviation when the element was found, but a type does not match (attribute type, return type
+     * or parameter types), so behavioural tests cannot use it.
+     */
+    TYPE_MISMATCH(
+            "Typ passt nicht: wird für weitere Tests nicht verwendet",
+            "type does not match: not used for further testing"),
+
+    /**
      * Appended to a deviation when the actual element has modifiers that are not expected.
      * Placeholders: (1) the unexpected modifiers, e.g. {@code "static"}.
      */
