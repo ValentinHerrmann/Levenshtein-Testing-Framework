@@ -46,6 +46,9 @@ final class Invocations {
     private static final Pattern MODULE_DETAILS =
             Pattern.compile(" \\([^()]*\\b(?:is|are) in (?:unnamed )?module\\b[^()]*\\)");
 
+    /** The suffix of a subclass that the framework generated (mocks, overrides), e.g. {@code "$ByteBuddy$WrnzYUgR"}. */
+    private static final Pattern GENERATED_SUFFIX = Pattern.compile("\\$ByteBuddy\\$\\w+");
+
     private Invocations() {
     }
 
@@ -119,6 +122,8 @@ final class Invocations {
         if (message != null) {
             // e.g. a ClassCastException: "(A and B are in unnamed module of loader 'app')" is no help to students
             message = MODULE_DETAILS.matcher(message).replaceAll("");
+            // the student's class instead of the subclass generated for a mock or override (e.g. in a ClassCastException)
+            message = GENERATED_SUFFIX.matcher(message).replaceAll("");
         }
         if (t instanceof AssertionError && message != null && !message.isBlank() && raisedByFramework(t)) {
             // a failure of the framework or Ares (e.g. of a mock) raised inside the student code: show its text only

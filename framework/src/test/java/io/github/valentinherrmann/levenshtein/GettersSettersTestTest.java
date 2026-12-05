@@ -185,11 +185,31 @@ class GettersSettersTestTest {
         }
 
         @Test
-        void unconvertibleSampleValueIsReportedAsSuch() {
-            String message = failure(() -> w.testGettersSetters(plain, List.of(2.5), setter("setPlain", int.class)));
+        void sampleThatDoesNotFitTheSetterFailsItsCase() {
+            String message = failure(() -> w.testGettersSetters(plain, List.of(3, 2.5), setter("setPlain", int.class)));
             assertThat(message)
-                    .contains("cannot be converted to the expected type")
+                    .startsWith("Method:   setPlain(int)\n")
+                    .contains("\nInput:    setPlain(2.50)\n")
+                    .contains("\nActual:   Argument 1 (2.5) does not fit the parameter type int of public void setPlain(int).")
+                    .contains("(1 of 2 cases failed)")
                     .doesNotContain("threw an exception");
+        }
+
+        @Test
+        void sampleThatDoesNotFitFailsEverySetterCase() {
+            String message = failure(() -> w.testGettersSetters(plain, List.of(3, 2.5), getter("getPlain", int.class),
+                    setter("setPlain", int.class)));
+            assertThat(message).startsWith("Method:   setPlain(int)\n").endsWith("\n(3 of 6 cases failed)");
+        }
+
+        @Test
+        void sampleThatDoesNotFitTheAttributeFailsItsCase() {
+            String message = failure(() -> w.testGettersSetters(plain, List.of(3, 2.5), getter("getPlain", int.class)));
+            assertThat(message)
+                    .startsWith("Method:   getPlain()\n")
+                    .contains("\nInput:    plain = 2.50\n")
+                    .contains("\nActual:   The value 2.5 does not fit the type int of attribute plain in BaseFixtures$GettersSetters.")
+                    .contains("(1 of 2 cases failed)");
         }
     }
 

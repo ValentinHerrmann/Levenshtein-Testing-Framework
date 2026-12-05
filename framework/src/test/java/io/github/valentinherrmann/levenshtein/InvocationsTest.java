@@ -52,6 +52,10 @@ class InvocationsTest {
         assertThat(Invocations.describe(new ClassCastException("class a.A cannot be cast to class a.B"
                 + " (a.A and a.B are in unnamed module of loader 'app')")))
                 .isEqualTo("ClassCastException: class a.A cannot be cast to class a.B");
+        // a subclass generated for a mock or override is shown as the student's class
+        assertThat(Invocations.describe(new ClassCastException("class a.Forward$ByteBuddy$WrnzYUgR cannot be cast to class"
+                + " a.Player (a.Forward$ByteBuddy$WrnzYUgR and a.Player are in unnamed module of loader 'app')")))
+                .isEqualTo("ClassCastException: class a.Forward cannot be cast to class a.Player");
         // a failure of the framework raised inside student code shows only its text
         assertThat(Invocations.describe(new AssertionError("Method m in class C is abstract")))
                 .isEqualTo("Method m in class C is abstract");

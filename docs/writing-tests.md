@@ -273,7 +273,8 @@ void priceGettersSetters() {
   primitive is involved. Other types (arrays, own classes, ...) need own sample values.
 * A student type with another numeric type (e.g. `float` or `int` instead of `double`) is `DEVIATES`, and
   the generated values fit it (whole numbers for `int`), so the deviation only costs the structural point.
-  Own sample values are used as they are: a value that does not fit (e.g. `2.5` for an `int`) fails.
+  Own sample values are used as they are: a value that does not fit (e.g. `2.5` for an `int`) fails its cases
+  with a failure block of the setter or getter; the other values are still checked.
 * Values are compared by content (`Objects.deepEquals`), so a getter or setter may store or return a copy of
   an array; failure messages show the elements (`[true, false]`). Objects of a class that does not override
   `equals` (e.g. a student class) are only equal to themselves, so for them the very same object is required.

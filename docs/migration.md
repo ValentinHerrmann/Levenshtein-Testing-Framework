@@ -43,6 +43,11 @@ Changes since 2026.12.0. Existing tests need no change; only student-facing text
 * **Attribute values**: `getValue` and `setValue` name the attribute, value and types if a value does not fit,
   and fail with "Class C does not extend P, so it has no attribute a." on an object of an unrelated class
   (before: the conversion message without the attribute, or a general access failure).
+* **Own sample values that do not fit**: in `testGettersSetters`, a sample that does not fit the student's setter
+  parameter or attribute (e.g. `0.1` for an `int`) fails its cases with a failure block of the setter or getter
+  (before: a bare conversion message that stopped the whole test).
+* **Generated classes**: an exception message that names a subclass generated for a mock or override (e.g. in a
+  `ClassCastException`) shows the student's class instead (`Forward`, not `Forward$ByteBuddy$WrnzYUgR`).
 * **Exception messages**: the module and class loader part of a JVM message (`(A and B are in unnamed module
   of loader 'app')`) is left out; a failure of the framework raised inside student code is shown without the
   `AssertionError:` prefix.

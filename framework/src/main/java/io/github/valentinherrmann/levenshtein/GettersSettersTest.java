@@ -273,6 +273,11 @@ final class GettersSettersTest {
         Object obj = classWrapper.getObj(true);
         String scenario = scenario(Messages.GETTERS_SETTERS_SETTER_TO_ATTRIBUTE);
         for (Object value : samples) {
+            Failure misfit = setterMisfit(scenario, value);
+            if (misfit != null) {
+                record(misfit);
+                continue;
+            }
             Object before = normalize(attribute.getValue(obj));
             Throwable thrown = callSetter(obj, value);
             record(checkSet(scenario, value, before, thrown, normalize(attribute.getValue(obj))));
@@ -288,6 +293,15 @@ final class GettersSettersTest {
             return;
         }
         for (Object value : samples) {
+            Class<?> fieldType = attribute.actualFieldType();
+            if (value instanceof Number && convert(value, fieldType) == MISFIT) {
+                // the sample does not fit the student's attribute: this case fails, the others still run
+                record(Failure.of(getter).scenario(scenario).input(attribute.getExpectedName() + " = " + show(value))
+                        .actualText(Messages.ATTRIBUTE_VALUE_DOES_NOT_FIT.format(attribute.getExpectedName(),
+                                attribute.getParentClassWrapper().getExpectedName(),
+                                Invocations.describeValueExactly(value), fieldType.getSimpleName())));
+                continue;
+            }
             attribute.setValue(obj, value);
             record(checkReturned(scenario, normalize(value), callGetter(obj)));
         }
@@ -297,6 +311,11 @@ final class GettersSettersTest {
         Object obj = classWrapper.getObj(true);
         String scenario = scenario(Messages.GETTERS_SETTERS_SETTER_TO_GETTER);
         for (Object value : samples) {
+            Failure misfit = setterMisfit(scenario, value);
+            if (misfit != null) {
+                record(misfit);
+                continue;
+            }
             GetterResult before = callGetter(obj);
             Throwable thrown = callSetter(obj, value);
             GetterResult after = callGetter(obj);
@@ -350,6 +369,21 @@ final class GettersSettersTest {
     private Failure getterFailure(String scenario, Object attributeValue) {
         return Failure.of(getter).scenario(scenario)
                 .input(attribute.getExpectedName() + " = " + show(attributeValue)).expected(attributeValue);
+    }
+
+    /**
+     * @return the failure of a sample that does not fit the parameter type of the student's setter (e.g. {@code 0.1}
+     *         for an {@code int}), or {@code null} if it fits
+     */
+    private Failure setterMisfit(String scenario, Object value) {
+        setter.verifyExistence(true);
+        Class<?> paramType = setter.getActualParamTypes()[0];
+        if (convert(value, paramType) != MISFIT) {
+            return null;
+        }
+        return Failure.of(setter).scenario(scenario).input(name(setter) + "(" + show(value) + ")")
+                .actualText(Messages.ARGUMENT_DOES_NOT_FIT.format(1, Invocations.describeValueExactly(value),
+                        paramType.getSimpleName(), setter.actualToString()));
     }
 
     /**
