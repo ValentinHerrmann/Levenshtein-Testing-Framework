@@ -226,10 +226,7 @@ class InvocationsTest {
     }
 
     @Test
-    void argumentLineOnlyForArguments() {
-        assertThat(Invocations.withArguments("failed", null)).isEqualTo("failed");
-        assertThat(Invocations.withArguments("failed", new Object[0])).isEqualTo("failed");
-        assertThat(Invocations.withArguments("failed", new Object[]{1, "a"})).isEqualTo("failed\nArguments: (1, \"a\")");
+    void argumentsOfNullAreShownAsNull() {
         assertThat(Invocations.describeArguments(null)).isEqualTo("null");
     }
 
@@ -239,22 +236,5 @@ class InvocationsTest {
         assertThat(Invocations.withContext(() -> "  case 1 ", "failed")).isEqualTo("case 1\nfailed");
         assertThat(Invocations.withContext(() -> null, "failed")).isEqualTo("failed");
         assertThat(Invocations.withContext(() -> { throw new IllegalStateException(); }, "failed")).isEqualTo("failed");
-    }
-
-    @Test
-    void callDetailsAreAddedOnlyIfThereAreAny() {
-        AssertionError e = new AssertionError("failed");
-        assertThat(Invocations.withCallDetails(e, null, null)).isSameAs(e);
-        assertThat(Invocations.withCallDetails(e, null, new Object[0])).isSameAs(e);
-
-        AssertionError withArgs = Invocations.withCallDetails(e, null, new Object[]{1});
-        assertThat(withArgs).hasMessage("failed\nArguments: (1)").hasNoCause();
-        AssertionError withContext = Invocations.withCallDetails(e, () -> "case 1", null);
-        assertThat(withContext).hasMessage("case 1\nfailed").hasNoCause();
-        AssertionError withBoth = Invocations.withCallDetails(e, () -> "case 1", new Object[]{1});
-        assertThat(withBoth).hasMessage("case 1\nfailed\nArguments: (1)");
-
-        AssertionError noMessage = new AssertionError();
-        assertThat(Invocations.withCallDetails(noMessage, null, new Object[]{1})).hasMessage("AssertionError\nArguments: (1)");
     }
 }

@@ -377,6 +377,10 @@ Extra *members* (fields, methods) in the student's class are ignored; only an ex
 A class is usable in behavioural tests as soon as it has been **found**, even if its superclass or
 interfaces deviate.
 
+A found class with a `MISSING` superclass or interface is reported as `DEVIATION` with its signature and one
+line per missing part (`missing superclass: Base`, `missing interface: Drivable`). Its verdict stays
+`MISSING`, so scores do not change.
+
 ## From verdict to tests
 
 | Verdict | Structural test | Behavioural call (`invoke`, `getValue`, ...) |

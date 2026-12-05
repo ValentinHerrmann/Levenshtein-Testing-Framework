@@ -182,7 +182,13 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
         } catch (ReflectiveOperationException | RuntimeException e) {
             val = getValueViaGetter(target, e);
         }
-        return (V) safeCast(val, type.expected, true);
+        try {
+            return (V) safeCast(val, type.expected, true);
+        } catch (AssertionError e) {
+            // describeValueExactly: toString() of the value is student code (it may throw or be very long)
+            return fail(Messages.ATTRIBUTE_VALUE_CAST_FAILED.format(name.expected, getParentClassWrapper().name.expected,
+                    Invocations.describeValueExactly(val), val.getClass().getSimpleName(), type.expected.getSimpleName()));
+        }
     }
 
     private Object getValueViaGetter(Object target, Exception accessFailure) {
@@ -246,7 +252,13 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
         if (Modifier.isStatic(field.getModifiers())) {
             return null;
         }
-        return obj != null ? obj : getParentClassWrapper().getObj();
+        Object target = obj != null ? obj : getParentClassWrapper().getObj();
+        if (target != null && !field.getDeclaringClass().isInstance(target)) {
+            // e.g. an object of a subclass that misses "extends"
+            fail(Messages.ATTRIBUTE_NOT_IN_CLASS.format(name.expected, getParentClassWrapper().getExpectedName(),
+                    Invocations.studentClass(target.getClass()).getSimpleName()));
+        }
+        return target;
     }
 
     /**
@@ -284,11 +296,18 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
         }
 
         Object target = resolveTarget(obj);
+        Object converted;
+        try {
+            // numeric values are converted to the student's type (also primitives: reflection only widens)
+            converted = value == null || !(value instanceof Number) ? value : safeCast(value, field.getType());
+        }
+        catch (AssertionError e) {
+            fail(Messages.ATTRIBUTE_VALUE_DOES_NOT_FIT.format(name.expected, getParentClassWrapper().name.expected,
+                    Invocations.describeValueExactly(value), field.getType().getSimpleName()));
+            return;
+        }
         try {
             field.setAccessible(true);
-            // numeric values are converted to the student's type (also primitives: reflection only widens)
-            Object converted = value == null || !(value instanceof Number)
-                    ? value : safeCast(value, field.getType());
             field.set(target, converted);
         }
         catch (ReflectiveOperationException | RuntimeException | LinkageError e) {

@@ -121,6 +121,26 @@ class RobustnessTest {
         }
 
         @Test
+        void ownExceptionWithTheSameSimpleNameShowsTheFullNames() {
+            assertThatThrownBy(() -> method("ownException")
+                    .invokeExpectingException(java.lang.IllegalArgumentException.class, obj))
+                    .isExactlyInstanceOf(AssertionError.class)
+                    .hasMessageContaining("Expected: java.lang.IllegalArgumentException is thrown")
+                    .hasMessageContaining("Actual:   " + RobustnessFixtures.IllegalArgumentException.class.getName()
+                            + ": own");
+            // other simple names keep the short form
+            assertThatThrownBy(() -> method("ownException").invokeExpectingException(IllegalStateException.class, obj))
+                    .hasMessageContaining("Expected: IllegalStateException is thrown")
+                    .hasMessageContaining("Actual:   IllegalArgumentException: own");
+            ConstructorWrapper<Object> withSize =
+                    new ConstructorWrapper<>(critical, new Class<?>[]{double.class}, "public");
+            assertThatThrownBy(() -> withSize.invokeExpectingException(java.lang.IllegalArgumentException.class, 2.0))
+                    .hasMessageContaining("Expected:    java.lang.IllegalArgumentException is thrown")
+                    .hasMessageContaining("Actual:      " + RobustnessFixtures.IllegalArgumentException.class.getName()
+                            + ": own 2.0");
+        }
+
+        @Test
         void constructorsFollowTheSameRule() {
             ConstructorWrapper<Object> withText =
                     new ConstructorWrapper<>(critical, new Class<?>[]{String.class}, "public");
@@ -132,8 +152,8 @@ class RobustnessTest {
                     new ConstructorWrapper<>(critical, new Class<?>[]{int.class}, "public");
             assertThatThrownBy(() -> withDepth.invokeExpectingException(Throwable.class, 3))
                     .isExactlyInstanceOf(AssertionError.class)
-                    .hasMessageContaining("Expected: Throwable is thrown")
-                    .hasMessageContaining("Actual:   StackOverflowError");
+                    .hasMessageContaining("Expected:    Throwable is thrown")
+                    .hasMessageContaining("Actual:      StackOverflowError");
             assertThat(withDepth.invokeExpectingException(StackOverflowError.class, 3))
                     .isInstanceOf(StackOverflowError.class);
         }

@@ -14,12 +14,19 @@ public final class RobustnessFixtures {
         public Critical() { }
         public Critical(String text) { throw new SecurityException("forbidden by the sandbox"); }
         public Critical(int depth) { throw new StackOverflowError(); }
+        public Critical(double size) { throw new IllegalArgumentException("own " + size); }
 
         public void forbidden() { throw new SecurityException("forbidden by the sandbox"); }
         public void failAssertion() { throw new AssertionError("checked by Ares"); }
         public void overflow() { throw new StackOverflowError(); }
         public void outOfMemory() { throw new OutOfMemoryError("too much"); }
         public void boom() { throw new IllegalStateException("boom"); }
+        public void ownException() { throw new IllegalArgumentException("own"); }
+    }
+
+    /** A class of the student with the simple name of a JDK exception. */
+    public static class IllegalArgumentException extends RuntimeException {
+        public IllegalArgumentException(String message) { super(message); }
     }
 
     /** An object whose state every call changes. */

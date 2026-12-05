@@ -130,7 +130,7 @@ class ConstructorWrapperTest {
             assertThatThrownBy(() -> ctor(critical, "public", String.class).invoke("x"))
                     .isInstanceOf(AssertionError.class)
                     .hasMessageContaining("student assertion x")
-                    .hasMessageContaining("Arguments: (\"x\")")
+                    .hasMessageContaining("Input:       \"x\"")
                     .hasNoCause();
         }
 
@@ -139,12 +139,12 @@ class ConstructorWrapperTest {
             assertThatThrownBy(() -> ctor(critical, "public", int.class).invoke(3))
                     .isInstanceOf(AssertionError.class)
                     .hasNoCause()
-                    .hasMessageContaining("Actual:   StackOverflowError: too deep 3")
+                    .hasMessageContaining("Actual:      StackOverflowError: too deep 3")
                     .hasMessageEndingWith("Hint: a StackOverflowError usually means endless recursion (a method keeps calling itself).");
             assertThatThrownBy(() -> ctor(critical, "public", int.class).invokeExpectingException(IllegalStateException.class, 3))
                     .isInstanceOf(AssertionError.class)
-                    .hasMessageContaining("Expected: IllegalStateException is thrown")
-                    .hasMessageContaining("Actual:   StackOverflowError: too deep 3");
+                    .hasMessageContaining("Expected:    IllegalStateException is thrown")
+                    .hasMessageContaining("Actual:      StackOverflowError: too deep 3");
         }
 
         @Test
@@ -152,13 +152,13 @@ class ConstructorWrapperTest {
             assertThatThrownBy(() -> ctor(critical, "public", long.class).invoke(7L))
                     .isInstanceOf(AssertionError.class)
                     .hasNoCause()
-                    .hasMessageContaining("Input:    7")
-                    .hasMessageContaining("Actual:   OutOfMemoryError: too big 7")
+                    .hasMessageContaining("Input:       7")
+                    .hasMessageContaining("Actual:      OutOfMemoryError: too big 7")
                     .hasMessageEndingWith("Hint: an OutOfMemoryError usually means that a loop keeps making a String or a list bigger and never ends.");
             assertThatThrownBy(() -> ctor(critical, "public", long.class).invokeExpectingException(IllegalStateException.class, 7L))
                     .isInstanceOf(AssertionError.class)
-                    .hasMessageContaining("Expected: IllegalStateException is thrown")
-                    .hasMessageContaining("Actual:   OutOfMemoryError: too big 7")
+                    .hasMessageContaining("Expected:    IllegalStateException is thrown")
+                    .hasMessageContaining("Actual:      OutOfMemoryError: too big 7")
                     .hasMessageContaining("Hint: an OutOfMemoryError");
         }
 
@@ -168,14 +168,14 @@ class ConstructorWrapperTest {
             ConstructorWrapper<Object> c = ctor(calls, "public", String[].class);
             assertThatThrownBy(() -> c.invokeExpectingException(IllegalStateException.class, (Object) new String[0]))
                     .isInstanceOf(AssertionError.class)
-                    .hasMessageContaining("Expected: IllegalStateException is thrown")
-                    .hasMessageContaining("Actual:   IllegalArgumentException: no names");
+                    .hasMessageContaining("Expected:    IllegalStateException is thrown")
+                    .hasMessageContaining("Actual:      IllegalArgumentException: no names");
             assertThat(c.invokeExpectingException(RuntimeException.class, (Object) new String[0]))
                     .isInstanceOf(IllegalArgumentException.class); // subclasses are accepted
             assertThatThrownBy(() -> c.invokeExpectingException(IllegalArgumentException.class, (Object) new String[]{"a"}))
                     .isInstanceOf(AssertionError.class)
-                    .hasMessageContaining("Input:    [\"a\"]")
-                    .hasMessageEndingWith("Actual:   no exception was thrown"); // no generated subclass
+                    .hasMessageContaining("Input:       [\"a\"]")
+                    .hasMessageEndingWith("Actual:      no exception was thrown"); // no generated subclass
         }
 
         @Test
@@ -185,10 +185,10 @@ class ConstructorWrapperTest {
             assertThatThrownBy(() -> c.invokeExpectingException(IllegalArgumentException.class, "BMW"))
                     .isInstanceOf(AssertionError.class)
                     .hasMessage("""
-                            Method:   Fixtures$FinalCar(String)
-                            Input:    "BMW"
-                            Expected: IllegalArgumentException is thrown
-                            Actual:   no exception was thrown""");
+                            Constructor: Fixtures$FinalCar(String)
+                            Input:       "BMW"
+                            Expected:    IllegalArgumentException is thrown
+                            Actual:      no exception was thrown""");
         }
 
         @Test
@@ -199,9 +199,9 @@ class ConstructorWrapperTest {
             assertThat(e).hasMessage("negative: -1");
             assertThatThrownBy(() -> c.invokeExpectingException(IllegalArgumentException.class, 4))
                     .isInstanceOf(AssertionError.class)
-                    .hasMessageEndingWith("Actual:   no exception was thrown")
+                    .hasMessageEndingWith("Actual:      no exception was thrown")
                     .hasMessageNotContaining("ByteBuddy")
-                    .hasMessageContaining("Input:    4");
+                    .hasMessageContaining("Input:       4");
             // invoke still reports the exception as a failure
             assertThatThrownBy(() -> c.invoke(-1))
                     .isInstanceOf(AssertionError.class)
@@ -217,7 +217,7 @@ class ConstructorWrapperTest {
             W<Object> silent = classFixture("AbstractSilentUtility", "public static abstract");
             assertThatThrownBy(() -> ctor(silent, "private").invokeExpectingException(UnsupportedOperationException.class))
                     .isInstanceOf(AssertionError.class)
-                    .hasMessageEndingWith("Actual:   no exception was thrown")
+                    .hasMessageEndingWith("Actual:      no exception was thrown")
                     .hasMessageNotContaining("ByteBuddy");
         }
     }

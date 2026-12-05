@@ -585,7 +585,7 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
         }
         catch (Throwable t) {
             Invocations.rethrowIfCritical(t);
-            throw Failure.of(actualOrExpectedName() + "()").thrown(t).error();
+            throw Failure.ofConstructor(actualOrExpectedName() + "()").thrown(t).error();
         }
     }
 
@@ -650,16 +650,17 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
             fullTypes = new Class<?>[] {getClazz().getEnclosingClass()};
             fullArgs = new Object[] {outerObj()};
         }
+        Failure call = Failure.ofConstructor(constructorWrapper != null ? constructorWrapper.signature()
+                : actualOrExpectedName() + "()").arguments(shown);
         try {
             return Invocations.newInstance(dynamicSubclassConstructor(fullTypes), fullArgs);
         }
         catch (Throwable e) {
             if (e instanceof AssertionError failure) {
-                throw Invocations.withCallDetails(failure, null, shown);
+                throw Failure.inCall(failure, call);
             }
             Invocations.rethrowIfCritical(e);
-            throw Failure.of(constructorWrapper != null ? constructorWrapper.signature() : actualOrExpectedName() + "()")
-                    .arguments(shown).thrown(e).error();
+            throw call.thrown(e).error();
         }
     }
 
@@ -892,11 +893,33 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
         String intro = switch (getOverallExistence()) {
             case EXACT -> expectedToString();
             case DEVIATES -> Messages.CLASS_DEVIATION.get();
-            case MISSING -> Messages.CLASS_MISSING.get();
+            // a class that was found stays usable (see usability()): only a part of it is missing
+            case MISSING -> clazz != null ? Messages.CLASS_DEVIATION.get() : Messages.CLASS_MISSING.get();
             default -> Messages.CLASS_UNCHECKED.get();
         };
         String pkg = expectedPackage.isEmpty() ? Messages.DEFAULT_PACKAGE.get() : expectedPackage;
-        return Messages.CLASS_REPORT.format(intro, pkg, expectedToString(), actualToString());
+        return Messages.CLASS_REPORT.format(intro, pkg, expectedToString(), actualToString()) + missingParts();
+    }
+
+    /**
+     * @return a line for a missing superclass and one for each missing interface of a class that was found, or
+     *         an empty string
+     */
+    private String missingParts() {
+        if (clazz == null) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder();
+        if (superClassWrapper.existence == MISSING) {
+            out.append(Messages.CLASS_MISSING_SUPERCLASS.format(superClassWrapper.expected.getExpectedName())).append('\n');
+        }
+        for (ClassWrapper<?> expectedInterface : interfaceWrappers.expected) {
+            Class<?> resolved = expectedInterface.getClazz();
+            if (resolved == null || !resolved.isAssignableFrom(clazz)) {
+                out.append(Messages.CLASS_MISSING_INTERFACE.format(expectedInterface.getExpectedName())).append('\n');
+            }
+        }
+        return out.toString();
     }
 
     /**

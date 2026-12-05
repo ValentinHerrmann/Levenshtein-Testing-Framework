@@ -339,18 +339,6 @@ final class Invocations {
     }
 
     /**
-     * @param message a failure message
-     * @param args the arguments of the failed call
-     * @return the message, followed by a line with the argument values if there are any
-     */
-    static String withArguments(String message, Object[] args) {
-        if (args == null || args.length == 0) {
-            return message;
-        }
-        return message + "\n" + Messages.INVOCATION_ARGUMENTS.format(describeArguments(args));
-    }
-
-    /**
      * @param context supplies a text for the failure message; may be {@code null}, return {@code null} or throw
      * @param message a failure message
      * @return the message with the text of {@code context} in a line in front of it, if there is one
@@ -478,22 +466,6 @@ final class Invocations {
         }
     }
 
-    /**
-     * Adds the context and the arguments of a call to an assertion failure from inside the call (a failure of
-     * Ares, of a mock or of a conversion), which is otherwise passed on unchanged.
-     *
-     * @param e the failure
-     * @param context supplies the text shown in front of the message (may be {@code null})
-     * @param args the snapshot of the arguments, see {@link #snapshotArguments(Object[])}
-     * @return the failure with context and arguments, or {@code e} itself if there are neither
-     */
-    static AssertionError withCallDetails(AssertionError e, Supplier<String> context, Object[] args) {
-        if (context == null && (args == null || args.length == 0)) {
-            return e;
-        }
-        String message = e.getMessage() != null ? e.getMessage() : describe(e);
-        return new AssertionError(withContext(context, withArguments(message, args))); // no cause: no stack trace
-    }
 
     /**
      * @param value a decimal number

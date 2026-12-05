@@ -110,6 +110,22 @@ public enum Messages {
             "❌ FEHLT ❌",
             "❌ MISSING ❌"),
 
+    /**
+     * Shown below the report of a class that was found but does not extend the expected superclass.
+     * Placeholder: (1) the expected superclass.
+     */
+    CLASS_MISSING_SUPERCLASS(
+            "fehlende Oberklasse: %s",
+            "missing superclass: %s"),
+
+    /**
+     * Shown below the report of a class that was found but does not implement an expected interface.
+     * Placeholder: (1) the expected interface.
+     */
+    CLASS_MISSING_INTERFACE(
+            "fehlendes Interface: %s",
+            "missing interface: %s"),
+
     /** Intro line for an unchecked class in ClassWrapper.toString(). */
     CLASS_UNCHECKED(
             "Existenz nicht überprüft",
@@ -266,10 +282,15 @@ public enum Messages {
     // Failure – the block of every behaviour failure
     // -------------------------------------------------------------------------
 
-    /** Label of the line naming the method or constructor in a {@link Failure} block. */
+    /** Label of the line naming the method in a {@link Failure} block. */
     FAILURE_METHOD(
             "Methode",
             "Method"),
+
+    /** Label of the line naming the constructor in a {@link Failure} block. */
+    FAILURE_CONSTRUCTOR(
+            "Konstruktor",
+            "Constructor"),
 
     /** Label of the line describing the scenario (e.g. a generated case) in a {@link Failure} block. */
     FAILURE_SCENARIO(
@@ -490,14 +511,6 @@ public enum Messages {
             "Calling method %s on class %s threw an exception: %s"),
 
     /**
-     * Appended on its own line to a failed constructor or method call with arguments.
-     * Placeholder: (1) the argument values, e.g. {@code 2.5, "text"}.
-     */
-    INVOCATION_ARGUMENTS(
-            "Argumente: (%s)",
-            "Arguments: (%s)"),
-
-    /**
      * Shown when an argument does not fit the (deviating numeric) parameter type of the student's method.
      * Placeholders: (1) argument position, (2) value, (3) parameter type, (4) signature.
      */
@@ -538,6 +551,31 @@ public enum Messages {
     ATTRIBUTE_FINAL_CANNOT_SET(
             "Der Wert des Attributs %s in %s kann nicht gesetzt werden, da es als final deklariert ist (sollte es aber nicht sein).",
             "Cannot set value of attribute %s in %s because it is declared final (but should not be)."),
+
+    /**
+     * Shown when an attribute is read or written on an object whose class does not extend the class of the
+     * attribute (e.g. a missing {@code extends}).
+     * Placeholders: (1) attribute name, (2) class of the attribute, (3) class of the object.
+     */
+    ATTRIBUTE_NOT_IN_CLASS(
+            "Klasse %3$s erbt nicht von %2$s und hat daher kein Attribut %1$s.",
+            "Class %3$s does not extend %2$s, so it has no attribute %1$s."),
+
+    /**
+     * Shown when the value of an attribute cannot be converted to the expected type.
+     * Placeholders: (1) attribute name, (2) class name, (3) value, (4) its type, (5) expected type.
+     */
+    ATTRIBUTE_VALUE_CAST_FAILED(
+            "Der Wert %3$s (Typ %4$s) des Attributs %1$s in %2$s kann nicht in den erwarteten Typ %5$s umgewandelt werden.",
+            "The value %3$s (type %4$s) of attribute %1$s in %2$s cannot be converted to the expected type %5$s."),
+
+    /**
+     * Shown when a value does not fit the (deviating numeric) type of the student's attribute.
+     * Placeholders: (1) attribute name, (2) class name, (3) value, (4) type of the attribute.
+     */
+    ATTRIBUTE_VALUE_DOES_NOT_FIT(
+            "Der Wert %3$s passt nicht in den Typ %4$s des Attributs %1$s in %2$s.",
+            "The value %3$s does not fit the type %4$s of attribute %1$s in %2$s."),
 
     /**
      * Shown when setting the value of an attribute fails for an unexpected reason.

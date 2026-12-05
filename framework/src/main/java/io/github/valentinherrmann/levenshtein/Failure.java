@@ -52,6 +52,8 @@ public final class Failure {
     private static final Map<AssertionError, Failure> BLOCKS = Collections.synchronizedMap(new WeakHashMap<>());
 
     private final String member;
+    /** The label of the member line: {@link Messages#FAILURE_METHOD} or {@link Messages#FAILURE_CONSTRUCTOR}. */
+    private final Messages memberLabel;
     private String scenario;
     private String input;
     private String expected;
@@ -65,8 +67,9 @@ public final class Failure {
     /** The hint shown below the block, e.g. on endless recursion or a different object; {@code null} for none. */
     private Messages hint;
 
-    private Failure(String member) {
+    private Failure(String member, Messages memberLabel) {
         this.member = member;
+        this.memberLabel = memberLabel;
     }
 
     /**
@@ -74,15 +77,23 @@ public final class Failure {
      * @return a new failure
      */
     public static Failure of(MethodWrapper<?, ?> method) {
-        return new Failure(method == null ? null : method.signature());
+        return new Failure(method == null ? null : method.signature(), Messages.FAILURE_METHOD);
     }
 
     /**
-     * @param constructor the constructor whose behaviour is wrong
+     * @param constructor the constructor whose behaviour is wrong (the Constructor line shows its parameter types)
      * @return a new failure
      */
     public static Failure of(ConstructorWrapper<?> constructor) {
-        return new Failure(constructor == null ? null : constructor.signature());
+        return ofConstructor(constructor == null ? null : constructor.signature());
+    }
+
+    /**
+     * @param signature the text of the Constructor line, e.g. {@code "Car(int)"}
+     * @return a new failure
+     */
+    static Failure ofConstructor(String signature) {
+        return new Failure(signature, Messages.FAILURE_CONSTRUCTOR);
     }
 
     /**
@@ -90,7 +101,7 @@ public final class Failure {
      * @return a new failure
      */
     public static Failure of(String member) {
-        return new Failure(member);
+        return new Failure(member, Messages.FAILURE_METHOD);
     }
 
     /**
@@ -180,6 +191,24 @@ public final class Failure {
     }
 
     /**
+     * Like {@link #thrown(Throwable)} for a call that should have thrown another exception. If both exceptions
+     * have the same simple name (e.g. an own class {@code UnsupportedOperationException} of the student), the
+     * Expected and Actual lines show the full class names.
+     *
+     * @param expectedType the expected exception type
+     * @param t the exception thrown by the student code
+     */
+    void thrownInsteadOf(Class<?> expectedType, Throwable t) {
+        thrown(t);
+        String simpleName = t.getClass().getSimpleName();
+        if (simpleName.equals(expectedType.getSimpleName()) && actual.startsWith(simpleName)) {
+            this.expected = Messages.FAILURE_EXPECTED_EXCEPTION.format(expectedType.getName());
+            this.expectedValue = null;
+            this.actual = t.getClass().getName() + actual.substring(simpleName.length());
+        }
+    }
+
+    /**
      * Adds the line "(n of m cases failed)" if more than one case was checked.
      *
      * @param failed the number of failed cases
@@ -197,13 +226,13 @@ public final class Failure {
      */
     public String message() {
         List<String[]> lines = new ArrayList<>();
-        add(lines, Messages.FAILURE_METHOD, member);
+        add(lines, memberLabel, member);
         add(lines, Messages.FAILURE_SCENARIO, scenario);
         add(lines, Messages.FAILURE_INPUT, input);
         String[] shown = shownValues();
         add(lines, Messages.FAILURE_EXPECTED, shown[0]);
         add(lines, Messages.FAILURE_ACTUAL, shown[1]);
-        int width = labelWidth();
+        int width = Math.max(labelWidth(), memberLabel.get().length() + 1);
         StringBuilder out = new StringBuilder();
         for (String[] line : lines) {
             if (!out.isEmpty()) {
@@ -246,6 +275,32 @@ public final class Failure {
     public static boolean isResourceError(Throwable t) {
         Failure block = t instanceof AssertionError e ? BLOCKS.get(e) : null;
         return block != null ? block.isResourceError() : hintFor(t) != null;
+    }
+
+    /**
+     * Shows a failure raised during a call, but not by the student code itself (e.g. a value that does not fit a
+     * parameter or the expected type, an abstract method, an object of a class without {@code extends}), in the
+     * layout of the call: a block of {@link #error()} gets the scenario of the call if it has none, any other
+     * failure becomes a block with its message in the Actual line. Without scenario and input it is passed on
+     * unchanged (e.g. a failure that Ares reports).
+     *
+     * @param e the failure
+     * @param call the block of the call (member, scenario and input)
+     * @return the failure to throw
+     */
+    static AssertionError inCall(AssertionError e, Failure call) {
+        if (call.scenario == null && call.input == null) {
+            return e;
+        }
+        Failure block = BLOCKS.get(e);
+        if (block == null) {
+            String message = e.getMessage() != null ? e.getMessage() : Invocations.describe(e);
+            return call.actualText(message).error();
+        }
+        if (block.scenario != null || call.scenario == null) {
+            return e;
+        }
+        return block.copy().scenario(call.scenario).error();
     }
 
     /**
@@ -382,7 +437,7 @@ public final class Failure {
      * @return a new failure with the same lines
      */
     private Failure copy() {
-        Failure copy = new Failure(member);
+        Failure copy = new Failure(member, memberLabel);
         copy.scenario = scenario;
         copy.input = input;
         copy.expected = expected;
@@ -428,7 +483,7 @@ public final class Failure {
         }
         catch (Throwable t) {
             Invocations.rethrowIfCritical(t);
-            throw new Failure(null).thrown(t).error();
+            throw new Failure(null, Messages.FAILURE_METHOD).thrown(t).error();
         }
     }
 

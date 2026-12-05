@@ -387,8 +387,8 @@ class ClassWrapperTest {
             assertThatThrownBy(w::newObj)
                     .isInstanceOf(AssertionError.class)
                     .hasMessage("""
-                            Method:   ClassFixtures$ThrowingDefaultCtor()
-                            Actual:   IllegalStateException: not today""")
+                            Constructor: ClassFixtures$ThrowingDefaultCtor()
+                            Actual:      IllegalStateException: not today""")
                     .hasNoCause();
         }
 
@@ -429,7 +429,7 @@ class ClassWrapperTest {
             assertThatThrownBy(() -> w.getDynamicSubclassObj(ctor, "x"))
                     .isInstanceOf(AssertionError.class)
                     .hasMessageContaining("student assertion x")
-                    .hasMessageContaining("Arguments: (\"x\")")
+                    .hasMessageContaining("Input:       \"x\"")
                     .hasNoCause();
         }
 
@@ -441,9 +441,9 @@ class ClassWrapperTest {
                     .isInstanceOf(AssertionError.class)
                     .hasNoCause()
                     .hasMessage("""
-                            Method:   ClassFixtures$AbstractCriticalCtors(int)
-                            Input:    3
-                            Actual:   StackOverflowError: too deep 3
+                            Constructor: ClassFixtures$AbstractCriticalCtors(int)
+                            Input:       3
+                            Actual:      StackOverflowError: too deep 3
                             Hint: a StackOverflowError usually means endless recursion (a method keeps calling itself).""");
         }
 
@@ -536,6 +536,54 @@ class ClassWrapperTest {
                     .startsWith(Messages.CLASS_DEVIATION.get())
                     .contains("Expect:\tpublic static class ClassFixtures$Gexr")
                     .contains("Actual:\tpublic static class ClassFixtures$Gear");
+        }
+
+        @Test
+        void foundClassWithoutTheSuperclassNamesIt() {
+            W<Object> w = new W<>("Fixtures$Derived", fixture("NoSuper", "public static"), null, "public", "static");
+            assertThat(w.getOverallExistence()).isEqualTo(MISSING);
+            assertThat(w.toString())
+                    .startsWith(Messages.CLASS_DEVIATION.get())
+                    .endsWith("\nmissing superclass: Fixtures$NoSuper\n")
+                    .doesNotContain("missing interface");
+        }
+
+        @Test
+        void foundClassNamesOnlyTheInterfacesItDoesNotImplement() {
+            W<Object> steerable = classFixture("Steerable", "public static interface");
+            W<Object> w = new W<>("Fixtures$TwoInterfaces", null, interfaces(drivable, steerable), "public", "static");
+            assertThat(w.getOverallExistence()).isEqualTo(MISSING);
+            assertThat(w.toString())
+                    .startsWith(Messages.CLASS_DEVIATION.get())
+                    .endsWith("\nmissing interface: ClassFixtures$Steerable\n")
+                    .doesNotContain("missing interface: Fixtures$Drivable")
+                    .doesNotContain("missing superclass");
+        }
+
+        @Test
+        void foundClassWithTheSuperclassNamesOnlyTheMissingInterface() {
+            W<Object> w = new W<>("Fixtures$Derived", fixture("Base", "public static"), interfaces(drivable), "public",
+                    "static");
+            assertThat(w.toString())
+                    .startsWith(Messages.CLASS_DEVIATION.get())
+                    .endsWith("\nmissing interface: Fixtures$Drivable\n")
+                    .doesNotContain("missing superclass");
+        }
+
+        @Test
+        void missingExpectedInterfaceIsNamed() {
+            W<Object> ghost = fixture("Ghost", "public static interface");
+            W<Object> w = new W<>("Fixtures$NoSuper", null, interfaces(ghost), "public", "static");
+            assertThat(w.toString()).endsWith("\nmissing interface: Fixtures$Ghost\n");
+        }
+
+        @Test
+        void classThatWasNotFoundIsMissingWithoutParts() {
+            W<Object> w = new W<>("Fixtures$Ghost", fixture("Base", "public static"), interfaces(drivable), "public");
+            assertThat(w.toString())
+                    .startsWith(Messages.CLASS_MISSING.get())
+                    .doesNotContain("missing superclass")
+                    .doesNotContain("missing interface");
         }
 
         @Test

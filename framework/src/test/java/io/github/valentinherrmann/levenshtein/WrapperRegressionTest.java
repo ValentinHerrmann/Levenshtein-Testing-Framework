@@ -765,7 +765,7 @@ class WrapperRegressionTest {
         @Test
         void constructorExceptionShowsTheArguments() {
             ConstructorWrapper<Object> ctor = new ConstructorWrapper<>(w, new Class<?>[]{String[].class}, "public");
-            assertThat(failure(() -> ctor.invoke((Object) new String[0]))).contains("Input:    []");
+            assertThat(failure(() -> ctor.invoke((Object) new String[0]))).contains("Input:       []");
             assertThat(ctor.invoke((Object) new String[]{"x"})).isInstanceOf(Fixtures.Calls.class);
         }
 
@@ -843,8 +843,8 @@ class WrapperRegressionTest {
             W<Object> throwing = nested("AbstractThrowingCtor", "public static abstract");
             ConstructorWrapper<Object> broken = new ConstructorWrapper<>(throwing, new Class<?>[]{String.class}, "protected");
             assertThat(failure(() -> broken.invoke("Toyota")))
-                    .contains("Actual:   IllegalStateException: broken Toyota")
-                    .contains("Input:    \"Toyota\"");
+                    .contains("Actual:      IllegalStateException: broken Toyota")
+                    .contains("Input:       \"Toyota\"");
         }
 
         @Test
@@ -1183,12 +1183,13 @@ class WrapperRegressionTest {
 
         @Test
         void methodOfAClassThatTheObjectDoesNotExtendIsReportedReadably() {
-            String expected = "Class Guitarist does not extend or implement Fixtures$Drummer, so it has no method";
+            String expected = "Actual:   Class Guitarist does not extend or implement Fixtures$Drummer, so it has no method";
             assertThat(failure(() -> drummerLoudness.invokeOnSpecificObject(guitarist.newObjWithoutConstructor(), 1, 2)))
-                    .startsWith(expected)
+                    .startsWith("Method:   calculateLoudness(int, int)\nInput:    1, 2\n")
+                    .contains(expected)
                     .doesNotContain("parameters do not match");
             assertThat(failure(() -> drummerLoudness.invokeOnSpecificObject(guitarist.mock().obj(), 1, 2)))
-                    .startsWith(expected);
+                    .contains(expected);
         }
 
         @Test
@@ -1415,8 +1416,11 @@ class WrapperRegressionTest {
                     new MethodWrapper<>(abstr, "times", double.class, new Class<?>[]{int.class}, "public");
             Object obj = abstr.newObjWithoutConstructor();
             assertThat(failure(() -> times.invokeOnSpecificObjectWithContext(() -> "Scenario 3", obj, 4)))
-                    .startsWith("Scenario 3\nMethod cost in class Fixtures$AbstractCaller is abstract")
-                    .endsWith("Arguments: (4)");
+                    .isEqualTo("""
+                            Method:   times(int)
+                            Scenario: Scenario 3
+                            Input:    4
+                            Actual:   Method cost in class Fixtures$AbstractCaller is abstract (it has no implementation).""");
         }
 
         @Test
@@ -1439,7 +1443,10 @@ class WrapperRegressionTest {
             assertThat(half.invokeOnSpecificObject(obj, 2.5)).isEqualTo(1.25);
             assertThat(half.invokeOnSpecificObject(obj, 3)).isEqualTo(1.5);
             assertThat(failure(() -> half.invokeOnSpecificObject(obj, 1e300)))
-                    .isEqualTo("Argument 1 (1.0E300) does not fit the parameter type float of public float half(float).");
+                    .isEqualTo("""
+                            Method:   half(float)
+                            Input:    1.0E300
+                            Actual:   Argument 1 (1.0E300) does not fit the parameter type float of public float half(float).""");
         }
 
         @Test

@@ -272,6 +272,57 @@ class AttributeWrapperTest {
         }
 
         @Test
+        void objectOfAnotherClassHasNoAttribute() {
+            LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+            AttributeWrapper<Object, String> text = attribute(modifiers, "text", String.class, "private");
+            Object other = new BaseFixtures.Constants() { };
+            String expected = "Class " + other.getClass().getSimpleName()
+                    + " does not extend BaseFixtures$Modifiers, so it has no attribute text.";
+            assertThatThrownBy(() -> text.getValue(other)).isInstanceOf(AssertionError.class).hasMessage(expected);
+            assertThatThrownBy(() -> text.setValue(other, "x")).isInstanceOf(AssertionError.class).hasMessage(expected);
+        }
+
+        @Test
+        void missingDefaultObjectIsNoObjectOfAnotherClass() {
+            LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+            ClassWrapper<Object> noObject = new ClassWrapper<>("BaseFixtures$Modifiers",
+                    "io.github.valentinherrmann.levenshtein.fixtures", "public", "static") {
+                @Override
+                public Object getObj(boolean forceNew) {
+                    return null;
+                }
+            };
+            AttributeWrapper<Object, String> text = attribute(noObject, "text", String.class, "private");
+            assertThatThrownBy(text::getValue).isInstanceOf(AssertionError.class).hasMessageNotContaining("does not extend");
+        }
+
+        @Test
+        void valueThatDoesNotFitTheExpectedTypeIsNamed() {
+            LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+            AttributeWrapper<Object, Byte> field = attribute(modifiers, "publicField", byte.class, "public");
+            BaseFixtures.Modifiers obj = new BaseFixtures.Modifiers();
+            obj.publicField = 1000;
+            assertThatThrownBy(() -> field.getValue(obj))
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessage("The value 1000 (type Integer) of attribute publicField in BaseFixtures$Modifiers "
+                            + "cannot be converted to the expected type byte.");
+            obj.publicField = 7;
+            assertThat(field.getValue(obj)).isEqualTo((byte) 7);
+        }
+
+        @Test
+        void valueThatDoesNotFitTheFieldIsNamed() {
+            LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+            AttributeWrapper<Object, Integer> field = attribute(modifiers, "publicField", int.class, "public");
+            BaseFixtures.Modifiers obj = new BaseFixtures.Modifiers();
+            assertThatThrownBy(() -> field.setValue(obj, 1.0E300))
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessage("The value 1.0E300 does not fit the type int of attribute publicField in "
+                            + "BaseFixtures$Modifiers.");
+            assertThat(obj.publicField).isZero();
+        }
+
+        @Test
         void missingAttributeCannotBeUsed() {
             AttributeWrapper<Object, Integer> ghost = attribute(modifiers, "ghostAttribute", int.class, "private");
             assertThatThrownBy(ghost::getValue).isInstanceOf(AssertionError.class);

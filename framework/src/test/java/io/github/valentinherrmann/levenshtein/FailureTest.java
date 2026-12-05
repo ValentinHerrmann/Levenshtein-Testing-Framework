@@ -210,7 +210,7 @@ class FailureTest {
                 new MethodWrapper<>(calls, "divide", double.class, new Class<?>[]{double.class, double.class}, "public");
         ConstructorWrapper<Object> ctor = new ConstructorWrapper<>(calls, new Class<?>[]{String[].class}, "public");
         assertThat(Failure.of(divide).message()).isEqualTo("Method:   divide(double, double)");
-        assertThat(Failure.of(ctor).message()).isEqualTo("Method:   Fixtures$Calls(String[])");
+        assertThat(Failure.of(ctor).message()).isEqualTo("Constructor: Fixtures$Calls(String[])");
         // the student's actual name and types, not the expected ones
         W<Object> typos = ClassWrapperTest.fixture("Typos", "public static");
         MethodWrapper<Object, Integer> deviating =
@@ -253,6 +253,41 @@ class FailureTest {
         assertThat(Failure.isResourceError(new OutOfMemoryError())).isTrue();
         assertThat(Failure.isResourceError(new StackOverflowError())).isTrue();
         assertThat(Failure.isResourceError(new IllegalStateException())).isFalse();
+    }
+
+    @Test
+    void inCallPassesAFailureOnIfTheCallHasNeitherScenarioNorInput() {
+        AssertionError plain = new AssertionError("checked by Ares");
+        assertThat(Failure.inCall(plain, Failure.of("f()"))).isSameAs(plain);
+    }
+
+    @Test
+    void inCallShowsAnotherFailureInTheActualLine() {
+        assertThat(Failure.inCall(new AssertionError("no such method"), Failure.of("f()").scenario("case 2")))
+                .hasMessage("""
+                        Method:   f()
+                        Scenario: case 2
+                        Actual:   no such method""");
+        assertThat(Failure.inCall(new AssertionError(), Failure.of("g(int)").arguments(new Object[] {3})))
+                .hasMessage("""
+                        Method:   g(int)
+                        Input:    3
+                        Actual:   AssertionError""");
+    }
+
+    @Test
+    void inCallGivesABlockWithoutScenarioTheScenarioOfTheCall() {
+        AssertionError inner = Failure.of("h()").expected(1).actual(2).error();
+        assertThat(Failure.inCall(inner, Failure.of("f()").scenario("case 2").input("x")))
+                .hasMessage("""
+                        Method:   h()
+                        Scenario: case 2
+                        Expected: 1
+                        Actual:   2""");
+        // a block keeps its own scenario, and a call without one changes nothing
+        AssertionError withScenario = Failure.of("h()").scenario("case 1").actual(2).error();
+        assertThat(Failure.inCall(withScenario, Failure.of("f()").scenario("case 2"))).isSameAs(withScenario);
+        assertThat(Failure.inCall(inner, Failure.of("f()").input("x"))).isSameAs(inner);
     }
 
     @Test
@@ -444,11 +479,12 @@ class FailureTest {
                     catchThrowable(() -> recursive.invoke(3)),
                     catchThrowable(throwingDefault::newObj));
             String method = language == LevenshteinSettings.Language.ENGLISH ? "Method:" : "Methode:";
+            String constructor = language == LevenshteinSettings.Language.ENGLISH ? "Constructor:" : "Konstruktor:";
             String actual = language == LevenshteinSettings.Language.ENGLISH ? "Actual:" : "Tatsächlich:";
             for (Throwable failure : failures) {
                 assertThat(failure).isInstanceOf(AssertionError.class).hasNoCause();
                 assertThat(failure.getMessage())
-                        .startsWith(method)
+                        .satisfiesAnyOf(m -> assertThat(m).startsWith(method), m -> assertThat(m).startsWith(constructor))
                         .contains("\n" + actual)
                         .doesNotContain("\tat ")
                         .doesNotContain("Caused by")

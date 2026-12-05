@@ -440,7 +440,13 @@ public class MethodWrapper<T, R> extends Wrapper<T>
     private R invoke(Object obj, Supplier<String> context, Object[] params)
     {
         verifyExistence(true);
-        Object[] args = Invocations.checkArguments(method.getParameterTypes(), params, actualToString());
+        Object[] args;
+        try {
+            args = Invocations.checkArguments(method.getParameterTypes(), params, actualToString());
+        }
+        catch (AssertionError e) {
+            throw Failure.inCall(e, callFailure(context, params));
+        }
         Object[] shown = Invocations.snapshotArguments(args); // as passed, before the student code can change them
         Object val;
         try {
@@ -448,15 +454,27 @@ public class MethodWrapper<T, R> extends Wrapper<T>
         }
         catch (Throwable t) {
             if (t instanceof AssertionError e) {
-                throw Invocations.withCallDetails(e, context, shown);
+                throw Failure.inCall(e, callFailure(context, shown));
             }
             Invocations.rethrowIfCritical(t);
-            throw Failure.of(this).scenario(Invocations.contextText(context)).arguments(shown).thrown(t).error();
+            throw callFailure(context, shown).thrown(t).error();
         }
         if (val == null || returnType.expected == null || returnType.expected == void.class) {
             return (R) val;
         }
-        return (R) safeCast(val, returnType.expected, true);
+        try {
+            return (R) safeCast(val, returnType.expected, true);
+        }
+        catch (AssertionError e) {
+            throw Failure.inCall(e, callFailure(context, shown));
+        }
+    }
+
+    /**
+     * @return the block of a failed call: this method, the text of the context as scenario and the arguments
+     */
+    private Failure callFailure(Supplier<String> context, Object[] args) {
+        return Failure.of(this).scenario(Invocations.contextText(context)).arguments(args);
     }
 
     /**
@@ -490,7 +508,7 @@ public class MethodWrapper<T, R> extends Wrapper<T>
                 return expected.cast(t);
             }
             Invocations.rethrowIfCritical(t);
-            failure.thrown(t);
+            failure.thrownInsteadOf(expected, t);
         }
         throw failure.error();
     }

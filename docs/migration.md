@@ -29,6 +29,20 @@ Changes since 2026.12.0. Existing tests need no change; only student-facing text
   with the student's signature and "type does not match: not used for further testing", instead of
   `MISSING` without it. Its verdict stays `MISSING`, so scores do not change. See
   [How Matching Works](matching.md#a-found-element-with-another-type).
+* **Failures inside a call**: a failure that the student code did not throw itself (an argument or result
+  that does not fit, an abstract method, a class without `extends`, a mock) is now a failure block with the
+  call's `Method:`, `Scenario:` and `Input:` lines and its message as `Actual:` (before: the message with an
+  `Arguments: (...)` line below). A failure block from inside the call gets the call's `Scenario:` line.
+* **Constructor label**: failures of a constructor start with `Constructor:` (German `Konstruktor:`) instead of
+  `Method:`; the other labels of the block are aligned to it.
+* **Same simple name**: if the student throws an own exception class with the simple name of the expected
+  one, `Expected:` and `Actual:` show the full class names.
+* **Missing superclass or interface**: a found class with a missing superclass or interface is reported as
+  `DEVIATION` with the lines "missing superclass: X" / "missing interface: X" (before: `MISSING` without
+  them). The verdict stays `MISSING`.
+* **Attribute values**: `getValue` and `setValue` name the attribute, value and types if a value does not fit,
+  and fail with "Class C does not extend P, so it has no attribute a." on an object of an unrelated class
+  (before: the conversion message without the attribute, or a general access failure).
 * **Exception messages**: the module and class loader part of a JVM message (`(A and B are in unnamed module
   of loader 'app')`) is left out; a failure of the framework raised inside student code is shown without the
   `AssertionError:` prefix.

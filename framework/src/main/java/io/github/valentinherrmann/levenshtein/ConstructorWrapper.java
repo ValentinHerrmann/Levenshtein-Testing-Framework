@@ -288,14 +288,20 @@ public class ConstructorWrapper<T> extends Wrapper<T>
         if (isParentAbstract()) {
             return (T) getParentClassWrapper().getDynamicSubclassObj(this, args);
         }
-        Object[] checked = Invocations.checkArguments(visibleParamTypes(), args, actualToString());
+        Object[] checked;
+        try {
+            checked = Invocations.checkArguments(visibleParamTypes(), args, actualToString());
+        }
+        catch (AssertionError e) {
+            throw Failure.inCall(e, Failure.of(this).arguments(args));
+        }
         Object[] shown = Invocations.snapshotArguments(checked); // as passed, before the student code can change them
         try {
             return (T) Invocations.newInstance(constructor, withOuterInstance(checked));
         }
         catch (Throwable t) {
             if (t instanceof AssertionError e) {
-                throw Invocations.withCallDetails(e, null, shown);
+                throw Failure.inCall(e, Failure.of(this).arguments(shown));
             }
             Invocations.rethrowIfCritical(t);
             throw Failure.of(this).arguments(shown).thrown(t).error();
@@ -329,7 +335,7 @@ public class ConstructorWrapper<T> extends Wrapper<T>
             }
             catch (AssertionError failure) {
                 // generating the subclass failed: show the arguments, as getDynamicSubclassObj does
-                throw Invocations.withCallDetails(failure, null, shown);
+                throw Failure.inCall(failure, Failure.of(this).arguments(shown));
             }
         }
         Failure failure = Failure.of(this).arguments(shown)
@@ -343,7 +349,7 @@ public class ConstructorWrapper<T> extends Wrapper<T>
                 return expected.cast(t);
             }
             Invocations.rethrowIfCritical(t);
-            failure.thrown(t);
+            failure.thrownInsteadOf(expected, t);
         }
         throw failure.error();
     }

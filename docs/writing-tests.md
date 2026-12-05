@@ -182,8 +182,18 @@ Static members: pass `null` as the object, or use `invoke(...)` / `getValue()`.
   type of what it threw, e.g. an endlessly recursing one as `Playlist (toString() threw StackOverflowError)`.
   The `getMessage()` of a student's own exception class is treated the same way
   (`(getMessage() threw IllegalStateException)`), and a message of more than 1000 characters is cut.
-* A failure inside the call (from Ares, a mock or a number conversion) keeps its own message and gets an
-  `Arguments:` line and the text of `invokeWithContext`.
+* A failure inside the call that the student code did not throw itself (an argument or result that does not
+  fit the student's type, an abstract method, an object of a class without `extends`, a mock) is shown as a
+  failure block of the call: its message in the `Actual:` line, below the method, the text of
+  `invokeWithContext` and the `Input:` line. A failure block raised inside the call keeps its lines and gets
+  the `Scenario:` line of the call if it has none.
+* A failure of a constructor starts with `Constructor:` instead of `Method:`:
+
+  ```text
+  Constructor: FestivalStage(String[])
+  Input:       ["front", "back"]
+  Actual:      NullPointerException
+  ```
 
 ### Expected exceptions
 
@@ -196,6 +206,9 @@ A security violation reported by Ares, an `AssertionError` and an error of the v
 (`StackOverflowError`, `OutOfMemoryError`, ...) only count if you expect exactly that kind. With a supertype
 such as `RuntimeException.class` or `Throwable.class`, a security violation is still passed on and a stack
 overflow still fails the test.
+
+If the student throws an own class with the simple name of the expected one (e.g. an own
+`IllegalArgumentException`), the `Expected:` and `Actual:` lines show the full class names.
 
 ```java
 IllegalArgumentException e = carWrapper.constructor()
@@ -227,7 +240,10 @@ A wrong number of arguments is reported as `IllegalArgumentException` (an error 
 
 Numbers are converted to the student's numeric type: arguments (`invoke(2.5)` for a student's `float`
 parameter), `setValue` and results. A value that does not fit (`2.5` or `300` for a `byte`, `1e300` for a
-`float`) fails with a readable message instead of being changed; see [Matching](matching.md#types).
+`float`) fails with a readable message instead of being changed; see [Matching](matching.md#types). For
+`getValue` and `setValue` the message names the attribute, the value and both types.
+`getValue(obj)` and `setValue(obj, value)` on an object of a class that does not extend the attribute's class
+(e.g. the student left out `extends`) fail with "Class C does not extend P, so it has no attribute a.".
 `Utils.safeCast(value, type)` converts numeric results in the same way (e.g. `int` → `double`) and fails with a
 readable message instead of producing a `ClassCastException` later.
 
