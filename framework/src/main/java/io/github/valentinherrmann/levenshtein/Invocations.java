@@ -10,6 +10,10 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -37,7 +41,10 @@ final class Invocations {
     /** Characters of the message of an exception shown before it is cut. */
     static final int MAX_MESSAGE_LENGTH = 1000;
 
-    /** Nesting depth of arrays and collections shown (also guards against an array that contains itself). */
+    /** Causes followed in the wrappers of other threads (also guards against causes that never end or form a circle). */
+    private static final int MAX_WRAPPERS = 100;
+
+    /** Nesting depth of arrays, collections and causes shown (also guards against an array that contains itself). */
     private static final int MAX_DEPTH = 3;
 
     private static final String ELLIPSIS = "…";
@@ -66,16 +73,97 @@ final class Invocations {
      * Ares. Errors of the virtual machine thrown by the student code ({@link StackOverflowError} for endless
      * recursion, {@link OutOfMemoryError} for a loop that never stops growing, ...) are mistakes of the student
      * code and are reported like an exception (with a hint, see {@link Failure#thrown(Throwable)}).
+     * Both are found inside the wrapper of another thread, too, and thrown without it (see {@link #unwrap(Throwable)}).
      *
      * @param t the throwable caught while running student code
      */
     static void rethrowIfCritical(Throwable t) {
-        if (t instanceof AssertionError e) {
+        Throwable cause = unwrap(t);
+        if (cause instanceof AssertionError e) {
             throw e;
         }
-        if (t instanceof SecurityException e) {
+        if (cause instanceof SecurityException e) {
             throw e;
         }
+    }
+
+    /**
+     * The exception that a task of the student code threw in another thread: {@code Future.get()} and
+     * {@code CompletableFuture.join()} wrap it into an {@link ExecutionException} or {@link CompletionException}
+     * (also into both). Any other throwable, also one with a cause, is returned unchanged.
+     *
+     * @param t the throwable caught while running student code
+     * @return the first cause that is no such wrapper; a wrapper without a (readable) cause is returned itself, and
+     *         one of the wrappers if their causes never end
+     */
+    static Throwable unwrap(Throwable t) {
+        return levels(t).getLast();
+    }
+
+    /**
+     * @param t the throwable caught while running student code
+     * @return the throwable and, as long as it is a wrapper of another thread, its causes from the outside to the
+     *         inside (see {@link #unwrap(Throwable)})
+     */
+    static List<Throwable> levels(Throwable t) {
+        return levels(t, MAX_WRAPPERS);
+    }
+
+    private static List<Throwable> levels(Throwable t, int limit) {
+        List<Throwable> levels = new ArrayList<>();
+        levels.add(t);
+        while (levels.size() <= limit
+                && (levels.getLast() instanceof ExecutionException || levels.getLast() instanceof CompletionException)) {
+            Throwable cause = causeOf(levels.getLast(), limit - 1);
+            if (cause == null) {
+                break;
+            }
+            levels.add(cause);
+        }
+        return levels;
+    }
+
+    /**
+     * {@code getCause()} of an exception class of the student is student code: it may throw itself or return
+     * another object each time.
+     *
+     * @return the cause, or {@code null} if there is none or it could not be read
+     */
+    static Throwable causeOf(Throwable t) {
+        return causeOf(t, MAX_WRAPPERS);
+    }
+
+    /**
+     * @param limit how many wrappers to follow in what {@code getCause()} throws: its {@code getCause()} may throw, too
+     */
+    private static Throwable causeOf(Throwable t, int limit) {
+        try {
+            return t.getCause();
+        }
+        catch (Throwable broken) {
+            if (levels(broken, limit).getLast() instanceof SecurityException e) {
+                throw e;
+            }
+            return null;
+        }
+    }
+
+    /**
+     * The exception a test expects ({@code invokeExpectingException}): the one the student code threw or, if that
+     * is a wrapper of another thread, the outermost matching one inside it (see {@link #levels(Throwable)}).
+     *
+     * @param expected the exception type the test expects
+     * @param t the throwable caught while running student code
+     * @param <X> the exception type
+     * @return the expected exception, or {@code null} if the student code threw something else
+     */
+    static <X extends Throwable> X findExpected(Class<X> expected, Throwable t) {
+        for (Throwable candidate : levels(t)) {
+            if (isExpected(expected, candidate)) {
+                return expected.cast(candidate);
+            }
+        }
+        return null;
     }
 
     /**
@@ -83,7 +171,8 @@ final class Invocations {
      * ({@code invokeExpectingException}). A security violation reported by Ares, an assertion failure and an
      * error of the virtual machine only count if the test asks for exactly that kind (the expected type is that
      * class or a subclass of it): expecting a supertype such as {@link RuntimeException} or {@link Throwable}
-     * must not turn a sandbox violation or a stack overflow into a passed test.
+     * must not turn a sandbox violation or a stack overflow into a passed test. The same holds for a wrapper of
+     * another thread that contains one of them, also if the test expects the wrapper (see {@link #unwrap(Throwable)}).
      *
      * @param expected the exception type the test expects
      * @param t the throwable caught while running student code
@@ -93,8 +182,9 @@ final class Invocations {
         if (!expected.isInstance(t)) {
             return false;
         }
+        Throwable cause = unwrap(t);
         for (Class<?> kind : NOT_EXPECTED_AS_SUPERTYPE) {
-            if (kind.isInstance(t)) {
+            if (kind.isInstance(cause)) {
                 return kind.isAssignableFrom(expected);
             }
         }
@@ -108,15 +198,30 @@ final class Invocations {
     /**
      * @param t a throwable
      * @return a short, student-readable description like {@code IllegalArgumentException: year < 0}; a very long
-     *         message is cut after {@value #MAX_MESSAGE_LENGTH} characters
+     *         message is cut after {@value #MAX_MESSAGE_LENGTH} characters; the wrapper of another thread is shown
+     *         with the exception inside it, e.g. {@code ExecutionException: IllegalStateException: boom}, or with
+     *         the first wrapper inside it that has a text of its own
      */
     static String describe(Throwable t) {
+        return describe(t, Class::getSimpleName);
+    }
+
+    /**
+     * Like {@link #describe(Throwable)}, with the exception classes named by {@code name}.
+     */
+    static String describe(Throwable t, Function<Class<?>, String> name) {
+        return describe(t, name, 0);
+    }
+
+    private static String describe(Throwable t, Function<Class<?>, String> name, int depth) {
         if (t == null) {
             return "<none>";
         }
-        if (t instanceof ExceptionInInitializerError && t.getCause() != null) {
-            // its own message is null; the cause is the exception of the static initializer
-            return t.getClass().getSimpleName() + ": " + describe(t.getCause());
+        // the message of an ExceptionInInitializerError is null; its cause is the exception of the static initializer
+        Throwable inside = t instanceof ExceptionInInitializerError ? causeOf(t) : firstWithText(t);
+        if (inside != null && inside != t && depth < MAX_DEPTH) {
+            String description = describe(inside, name, depth + 1);
+            return inside.getClass() == t.getClass() ? description : name.apply(t.getClass()) + ": " + description;
         }
         String message = messageOf(t);
         if (message != null) {
@@ -129,7 +234,23 @@ final class Invocations {
             // a failure of the framework or Ares (e.g. of a mock) raised inside the student code: show its text only
             return message;
         }
-        return t.getClass().getSimpleName() + (message == null || message.isBlank() ? "" : ": " + message);
+        return name.apply(t.getClass()) + (message == null || message.isBlank() ? "" : ": " + message);
+    }
+
+    /**
+     * @return the first of the {@link #levels(Throwable)} with a text of its own, or the innermost one. The default
+     *         message of a wrapper, the {@code toString()} of its cause, is no text of its own
+     */
+    private static Throwable firstWithText(Throwable t) {
+        List<Throwable> levels = levels(t);
+        for (int i = 0; i < levels.size() - 1; i++) {
+            String message = messageOf(levels.get(i));
+            if (message != null && !message.isBlank()
+                    && !message.equals(read(levels.get(i + 1)::toString, "toString()"))) {
+                return levels.get(i);
+            }
+        }
+        return levels.getLast();
     }
 
     /** Whether the innermost frame is code of this framework or of Ares, not of the student. */
@@ -165,19 +286,24 @@ final class Invocations {
      * @return the message, cut if very long, or a note that it could not be read
      */
     private static String messageOf(Throwable t) {
+        return read(t::getMessage, "getMessage()");
+    }
+
+    private static String read(Supplier<String> text, String method) {
         try {
-            String message = t.getMessage();
+            String message = text.get();
             return message == null ? null : cut(message, MAX_MESSAGE_LENGTH);
         }
         catch (Throwable broken) {
             rethrowIfMessageMustNotHideIt(broken);
-            return "(getMessage() threw " + broken.getClass().getSimpleName() + ")";
+            return "(" + method + " threw " + broken.getClass().getSimpleName() + ")";
         }
     }
 
     /**
      * Compares the arguments of two calls by content, as {@link Arrays#deepEquals(Object[], Object[])} does.
-     * {@code equals} of an argument may be student code: if it throws, the arguments count as different.
+     * {@code equals} of an argument may be student code: if it throws, the arguments count as different. Two
+     * {@link StringBuilder}s are different arguments, also with the same text: each may be changed later.
      *
      * @param a the arguments of one call (may be {@code null})
      * @param b the arguments of the other call (may be {@code null})
@@ -191,6 +317,44 @@ final class Invocations {
             rethrowIfMessageMustNotHideIt(broken);
             return false;
         }
+    }
+
+    /**
+     * Compares two values by content: arrays element by element, and the text of strings, {@link StringBuilder}s
+     * and {@link StringBuffer}s (which only compare identity in {@code equals}). Everything else, also a
+     * collection and a {@link CharSequence} class of the student, is compared with its own {@code equals}.
+     *
+     * @param a a value
+     * @param b another value
+     * @return whether both have the same content
+     */
+    static boolean sameContent(Object a, Object b) {
+        if (a == b) {
+            return true; // also ends the comparison of an array that contains itself
+        }
+        if (isText(a) && isText(b)) {
+            return a.toString().equals(b.toString());
+        }
+        if (a instanceof Object[] first && b instanceof Object[] second) {
+            if (first.length != second.length) {
+                return false;
+            }
+            for (int i = 0; i < first.length; i++) {
+                if (!sameContent(first[i], second[i])) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return Objects.deepEquals(a, b);
+    }
+
+    /**
+     * @param value any value
+     * @return whether the value is a text of the JDK, which can be read without running student code
+     */
+    static boolean isText(Object value) {
+        return value instanceof String || value instanceof StringBuilder || value instanceof StringBuffer;
     }
 
     /**
@@ -298,9 +462,10 @@ final class Invocations {
 
     /**
      * Takes the arguments of a call as they are <b>before</b> the call, for the failure message: arrays and JDK
-     * collections (also nested ones) become {@link Snapshot}s, so a change made by the student's code is not
-     * shown as the passed value. Other objects (and collections of student classes, which are not iterated
-     * before the call) are kept as they are. The cost does not depend on the size of an array or collection.
+     * collections (also nested ones) become {@link Snapshot}s and a {@link StringBuilder} the start of its text, so a
+     * change made by the student's code is not shown as the passed value. Other objects (and collections of student
+     * classes, which are not iterated before the call) are kept as they are. The cost does not depend on the size of
+     * an array or collection.
      *
      * @param args the arguments of a call
      * @return the snapshot of each argument
@@ -314,6 +479,10 @@ final class Invocations {
     }
 
     private static Object snapshot(Object value, int depth) {
+        if (isText(value)) {
+            CharSequence text = (CharSequence) value;
+            return text.subSequence(0, Math.min(text.length(), MAX_VALUE_LENGTH + 1)).toString();
+        }
         if (value == null || depth >= MAX_DEPTH) {
             return value;
         }
@@ -391,8 +560,9 @@ final class Invocations {
     }
 
     /**
-     * A student-readable representation of a value: strings in double quotes, characters in single quotes,
-     * arrays and collections with their elements (at most {@value #MAX_ELEMENTS}), long values cut.
+     * A student-readable representation of a value: strings and every other {@link CharSequence} (shown with its
+     * {@code toString()}) in double quotes, characters in single quotes, arrays and collections with their elements
+     * (at most {@value #MAX_ELEMENTS}), long values cut.
      *
      * @param value any value
      * @return the representation
@@ -415,9 +585,6 @@ final class Invocations {
     private static String describeValue(Object value, int depth, boolean exact) {
         if (value == null) {
             return "null";
-        }
-        if (value instanceof String s) {
-            return "\"" + cut(s, MAX_VALUE_LENGTH) + "\"";
         }
         if (value instanceof Character c) {
             return "'" + c + "'";
@@ -451,7 +618,8 @@ final class Invocations {
             }
         }
         try {
-            return cut(String.valueOf(value), MAX_VALUE_LENGTH);
+            String text = cut(String.valueOf(value), MAX_VALUE_LENGTH);
+            return value instanceof CharSequence ? "\"" + text + "\"" : text;
         }
         catch (Throwable t) {
             // e.g. a StackOverflowError of toString() of two objects that refer to each other
@@ -466,11 +634,10 @@ final class Invocations {
      * machine, is shown as {@code (toString() threw ...)}.
      */
     private static void rethrowIfMessageMustNotHideIt(Throwable t) {
-        if (t instanceof SecurityException e) {
+        if (unwrap(t) instanceof SecurityException e) {
             throw e;
         }
     }
-
 
     /**
      * @param value a decimal number

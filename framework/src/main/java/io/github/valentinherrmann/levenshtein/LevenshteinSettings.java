@@ -133,8 +133,8 @@ public final class LevenshteinSettings {
 
     /**
      * Chooses how {@code testGettersSetters} compares the value it set with the value it reads back.
-     * {@code false} (default): equal content is enough ({@link java.util.Objects#deepEquals(Object, Object)}),
-     * so a getter or setter may store or return a copy, e.g. of an array.
+     * {@code false} (default): equal content is enough ({@link java.util.Objects#deepEquals(Object, Object)}, and
+     * the text of a {@link StringBuilder}), so a getter or setter may store or return a copy, e.g. of an array.
      * {@code true}: for reference values the very same object is required ({@code ==}), so a copy fails.
      * Primitives, their wrappers, strings and enums are always compared by value.
      *

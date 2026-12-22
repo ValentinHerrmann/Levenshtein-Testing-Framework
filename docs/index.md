@@ -31,7 +31,7 @@ Expect:	public void start()
   Scenario, Input, Expected and Actual, without stack traces; `Failure.forEachCase` reports one of many cases and
   prefers a `StackOverflowError` or `OutOfMemoryError` (`Failure.isResourceError`)
 * **Getter/setter tests in one line**: `testGettersSetters` generates values, checks setter conditions and
-  compares arrays by content
+  compares arrays and `StringBuilder` texts by content
 * **Independent tests**: objects without running a student constructor, test-owned method overrides and call
   checks (`mock()`)
 * **Student classes as member types**: attributes, return and parameter types may be other student classes,

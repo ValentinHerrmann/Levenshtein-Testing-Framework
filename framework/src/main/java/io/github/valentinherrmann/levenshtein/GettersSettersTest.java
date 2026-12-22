@@ -15,12 +15,12 @@ import static io.github.valentinherrmann.levenshtein.Utils.toWrapperType;
  * setter -> attribute, attribute -> getter and setter -> getter. Every applicable subtest runs with every sample
  * value; the first failing case is reported as {@link Failure} block, followed by the number of failed cases.
  *
- * <p>Values are compared by content ({@link Objects#deepEquals(Object, Object)}, so arrays work), or by identity
- * for reference values if {@link LevenshteinSettings#isGettersSettersRequireSameObject()} is set. A case that fails
- * only because a different object was stored or returned gets a hint, and a failed case whose content differs is
- * shown in preference to it. Generated sample
- * values fit the student's numeric types (e.g. whole numbers if the student declared {@code int} instead of
- * {@code double}); sample values passed by the author are used as they are.</p>
+ * <p>Values are compared by content ({@link Invocations#sameContent(Object, Object)}, so arrays and
+ * {@link StringBuilder}s work), or by identity for reference values if
+ * {@link LevenshteinSettings#isGettersSettersRequireSameObject()} is set. A case that fails only because a different
+ * object was stored or returned gets a hint, and a failed case whose content differs is shown in preference to it.
+ * Generated sample values fit the student's numeric types (e.g. whole numbers if the student declared {@code int}
+ * instead of {@code double}); sample values passed by the author are used as they are.</p>
  *
  * @see ClassWrapper#testGettersSetters(AttributeWrapper, MethodWrapper[])
  */
@@ -278,9 +278,13 @@ final class GettersSettersTest {
                 record(misfit);
                 continue;
             }
-            Object before = normalize(attribute.getValue(obj));
-            Throwable thrown = callSetter(obj, value);
-            record(checkSet(scenario, value, before, thrown, normalize(attribute.getValue(obj))));
+            Object old = normalize(attribute.getValue(obj));
+            Object before = textOf(old);
+            Throwable thrown = callSetter(obj, copyOfText(value));
+            Object after = normalize(attribute.getValue(obj));
+            // the attribute itself: another StringBuilder with the old text was stored by the setter, not rejected
+            boolean unchanged = isUnchanged(after, old, before) && Objects.deepEquals(after, old);
+            record(checkSet(scenario, value, before, thrown, after, unchanged));
         }
     }
 
@@ -289,7 +293,7 @@ final class GettersSettersTest {
         String scenario = scenario(Messages.GETTERS_SETTERS_ATTRIBUTE_TO_GETTER);
         if (samples == null || attribute.isFinal()) {
             // no values can be set: compare the current value only
-            record(checkReturned(scenario, normalize(attribute.getValue(obj)), callGetter(obj)));
+            record(checkReturned(scenario, copyOfText(normalize(attribute.getValue(obj))), callGetter(obj)));
             return;
         }
         for (Object value : samples) {
@@ -302,7 +306,7 @@ final class GettersSettersTest {
                                 Invocations.describeValueExactly(value), fieldType.getSimpleName())));
                 continue;
             }
-            attribute.setValue(obj, value);
+            attribute.setValue(obj, copyOfText(value));
             record(checkReturned(scenario, normalize(value), callGetter(obj)));
         }
     }
@@ -317,7 +321,9 @@ final class GettersSettersTest {
                 continue;
             }
             GetterResult before = callGetter(obj);
-            Throwable thrown = callSetter(obj, value);
+            Object valueOld = normalize(before.value());
+            Object valueBefore = textOf(valueOld);
+            Throwable thrown = callSetter(obj, copyOfText(value));
             GetterResult after = callGetter(obj);
             Throwable getterThrown = before.thrown() != null ? before.thrown() : after.thrown();
             if (getterThrown != null) {
@@ -326,16 +332,21 @@ final class GettersSettersTest {
                         .thrown(getterThrown));
                 continue;
             }
-            record(checkSet(scenario, value, normalize(before.value()), thrown, normalize(after.value())));
+            Object valueAfter = normalize(after.value());
+            record(checkSet(scenario, value, valueBefore, thrown, valueAfter,
+                    isUnchanged(valueAfter, valueOld, valueBefore)));
         }
     }
 
     /**
      * Checks the outcome of a setter call: a valid value must be stored, an invalid one must be rejected.
      *
+     * @param before the old value, a {@link StringBuilder} as text (see {@link #textOf})
+     * @param unchanged whether {@code after} counts as the old value
      * @return the failure, or {@code null} if the case passed
      */
-    private Failure checkSet(String scenario, Object value, Object before, Throwable thrown, Object after) {
+    private Failure checkSet(String scenario, Object value, Object before, Throwable thrown, Object after,
+                             boolean unchanged) {
         Failure failure = Failure.of(setter).scenario(scenario).input(name(setter) + "(" + show(value) + ")");
         if (isValid(value)) {
             if (thrown != null) {
@@ -346,7 +357,7 @@ final class GettersSettersTest {
                 return withObjectHint(failure.expected(value).actual(after), expected, after);
             }
         }
-        else if (thrown == null && !same(after, before)) {
+        else if (thrown == null && !unchanged) {
             return failure.expectedText(Messages.GETTERS_SETTERS_EXPECT_REJECTED.format(show(before))).actual(after);
         }
         return null;
@@ -418,12 +429,13 @@ final class GettersSettersTest {
     }
 
     /**
-     * Like {@link Invocations#rethrowIfCritical(Throwable)}, but an {@link AssertionError} is kept: the getter or
-     * setter exists (checked before the call), so it comes from the student code (e.g. {@code assert}) and is
-     * reported as the outcome of the case instead of aborting all subtests.
+     * Like {@link Invocations#rethrowIfCritical(Throwable)}, but an {@link AssertionError} (also one of another
+     * thread, see {@link Invocations#unwrap(Throwable)}) is kept: the getter or setter exists (checked before the
+     * call), so it comes from the student code (e.g. {@code assert}) and is reported as the outcome of the case
+     * instead of aborting all subtests.
      */
     private static void rethrowIfCriticalExceptAssertion(Throwable t) {
-        if (!(t instanceof AssertionError)) {
+        if (!(Invocations.unwrap(t) instanceof AssertionError)) {
             Invocations.rethrowIfCritical(t);
         }
     }
@@ -458,21 +470,50 @@ final class GettersSettersTest {
         return value == null ? null : safeCast(value, attribute.getExpectedType(), true);
     }
 
+    /**
+     * @return a copy of a {@link StringBuilder} or {@link StringBuffer} for the student code, which may change it now
+     *         or in a later call; the original keeps the text to compare with. Any other value, and with the
+     *         same-object setting every value, is returned itself
+     */
+    private static Object copyOfText(Object value) {
+        if (LevenshteinSettings.isGettersSettersRequireSameObject()) {
+            return value;
+        }
+        return value instanceof StringBuilder text ? new StringBuilder(text)
+                : value instanceof StringBuffer text ? new StringBuffer(text) : value;
+    }
+
+    /**
+     * @return the text of a {@link StringBuilder} or {@link StringBuffer}, which the setter may change in place; any
+     *         other value itself
+     */
+    private static Object textOf(Object value) {
+        return Invocations.isText(value) ? value.toString() : value;
+    }
+
+    /**
+     * @param before the {@link #textOf text} of the old value, taken before the setter ran
+     * @return whether the attribute still has its old value
+     */
+    private static boolean isUnchanged(Object after, Object old, Object before) {
+        return same(after, old) && Invocations.sameContent(after, before);
+    }
+
     private static String name(MethodWrapper<?, ?> m) {
         String actual = m.getActualName();
         return actual != null ? actual : m.getExpectedName();
     }
 
     /**
-     * Compares by content (arrays element by element), or by identity for reference values if
+     * Compares by content (arrays element by element, a {@link StringBuilder} by its text), or by identity for
+     * reference values (also a {@link StringBuilder} and a string) if
      * {@link LevenshteinSettings#isGettersSettersRequireSameObject()} is set.
      */
-    private static boolean same(Object a, Object b) {
-        if (LevenshteinSettings.isGettersSettersRequireSameObject() && a != null && b != null
-                && !isValueType(a) && !isValueType(b)) {
+    static boolean same(Object a, Object b) {
+        if (LevenshteinSettings.isGettersSettersRequireSameObject() && !(isValueType(a) && isValueType(b))) {
             return a == b;
         }
-        return Objects.deepEquals(a, b);
+        return Invocations.sameContent(a, b);
     }
 
     /**
@@ -488,13 +529,13 @@ final class GettersSettersTest {
      *         content with the same-object setting, or objects of a class whose {@code equals} compares identity
      */
     static boolean differsOnlyAsObject(Object expected, Object actual) {
-        if (expected == null || actual == null || isValueType(expected) || isValueType(actual)) {
+        if (expected == null || actual == null) {
             return false;
         }
-        if (LevenshteinSettings.isGettersSettersRequireSameObject() && Objects.deepEquals(expected, actual)) {
+        if (LevenshteinSettings.isGettersSettersRequireSameObject() && Invocations.sameContent(expected, actual)) {
             return true;
         }
-        return expected.getClass() == actual.getClass() && !expected.getClass().isArray()
+        return expected.getClass() == actual.getClass() && !expected.getClass().isArray() && !Invocations.isText(expected)
                 && comparesIdentity(expected.getClass());
     }
 

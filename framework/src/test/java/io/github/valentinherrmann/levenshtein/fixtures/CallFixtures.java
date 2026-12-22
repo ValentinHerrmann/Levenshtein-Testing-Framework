@@ -58,6 +58,10 @@ public final class CallFixtures {
         public void internalError() { throw new InternalError("broken VM"); }
         public void failAssertion() { throw new AssertionError("checked by Ares"); }
         public void boom() { throw new IllegalStateException("boom"); }
+        public void appendAndFail(StringBuilder text) {
+            text.append(" changed");
+            throw new IllegalStateException("appended");
+        }
         public void clearAndFail(java.util.Collection<Integer> values) {
             values.clear();
             throw new IllegalStateException("cleared");

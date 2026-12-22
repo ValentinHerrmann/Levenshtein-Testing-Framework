@@ -122,6 +122,32 @@ class FailureTest {
     }
 
     @Test
+    void textsAreComparedByContent() {
+        // equal texts are no difference that rounding hides, so the rounded form is kept
+        Object[] expected = {2.5, new StringBuilder("a")};
+        assertThat(Failure.of("f()").expected(expected).actual(new Object[]{2.5, new StringBuilder("a")}).message())
+                .endsWith("Expected: [2.50, \"a\"]\nActual:   [2.50, \"a\"]");
+        assertThat(Failure.of("f()").expected(expected).actual(new Object[]{2.4999, new StringBuilder("a")}).message())
+                .endsWith("Expected: [2.5, \"a\"]\nActual:   [2.4999, \"a\"]");
+        assertThat(Failure.of("f()").expected("a").actual(new StringBuilder()).message())
+                .endsWith("Expected: \"a\"\nActual:   \"\"");
+    }
+
+    @Test
+    void exceptionOfAnotherThreadIsShownWithItsHint() {
+        Failure overflow = Failure.of("f()").thrown(new java.util.concurrent.ExecutionException(new StackOverflowError()));
+        assertThat(overflow.message()).isEqualTo("""
+                Method:   f()
+                Actual:   ExecutionException: StackOverflowError
+                Hint: a StackOverflowError usually means endless recursion (a method keeps calling itself).""");
+        assertThat(Failure.isResourceError(overflow.error())).isTrue();
+        SecurityException security = new SecurityException("blocked");
+        assertThat(catchThrowable(() -> Failure.call(() -> {
+            throw new java.util.concurrent.ExecutionException(security);
+        }))).isSameAs(security);
+    }
+
+    @Test
     void errorHasNoCause() {
         AssertionError error = Failure.of("f()").thrown(new IllegalStateException("broken", new RuntimeException("inner")))
                 .error();

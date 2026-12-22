@@ -656,7 +656,7 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
             return Invocations.newInstance(dynamicSubclassConstructor(fullTypes), fullArgs);
         }
         catch (Throwable e) {
-            if (e instanceof AssertionError failure) {
+            if (Invocations.unwrap(e) instanceof AssertionError failure) {
                 throw Failure.inCall(failure, call);
             }
             Invocations.rethrowIfCritical(e);

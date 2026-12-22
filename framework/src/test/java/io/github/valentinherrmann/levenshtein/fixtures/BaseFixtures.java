@@ -2,6 +2,7 @@ package io.github.valentinherrmann.levenshtein.fixtures;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletionException;
 
 /** Classes standing in for student code in the tests of the base classes (Utils, wrappers, getter/setter test). */
 public final class BaseFixtures {
@@ -141,6 +142,103 @@ public final class BaseFixtures {
         private int plain;
         public int getPlain() { return plain; }
         public void setPlain(int plain) { this.plain = plain; }
+
+        // the setter rejects negative values with an assertion of the student in another thread
+        private int pooled = 1;
+        public int getPooled() { return pooled; }
+        public void setPooled(int pooled) {
+            if (pooled < 0) throw new CompletionException(new AssertionError("no negatives"));
+            this.pooled = pooled;
+        }
+
+        // the getter does something Ares forbids in another thread
+        private int sandboxed;
+        public int getSandboxed() { throw new CompletionException(new SecurityException("forbidden by the sandbox")); }
+
+        // getter and setter copy the text
+        private StringBuilder motto = new StringBuilder("start");
+        public StringBuilder getMotto() { return new StringBuilder(motto); }
+        public void setMotto(StringBuilder motto) { this.motto = new StringBuilder(motto); }
+
+        // the getter is hard-coded
+        private StringBuilder banner = new StringBuilder();
+        public StringBuilder getBanner() { return new StringBuilder(); }
+
+        // the setter changes the text in place and does not check it
+        private StringBuilder refrain = new StringBuilder("start");
+        public StringBuilder getRefrain() { return refrain; }
+        public void setRefrain(StringBuilder refrain) { this.refrain.setLength(0); this.refrain.append(refrain); }
+
+        // the setter keeps the old text for an empty one
+        private StringBuilder chorus = new StringBuilder("start");
+        public StringBuilder getChorus() { return chorus; }
+        public void setChorus(StringBuilder chorus) { if (!chorus.isEmpty()) this.chorus = chorus; }
+
+        // the setter does not check the text, which is empty at the start
+        private StringBuilder anthem = new StringBuilder();
+        public StringBuilder getAnthem() { return anthem; }
+        public void setAnthem(StringBuilder anthem) { this.anthem = anthem; }
+
+        // the setter stores the text as a String
+        private CharSequence verse = "start";
+        public CharSequence getVerse() { return verse; }
+        public void setVerse(CharSequence verse) { this.verse = verse.toString(); }
+
+        // the setter changes the text it gets
+        private StringBuilder chant = new StringBuilder("start");
+        public StringBuilder getChant() { return chant; }
+        public void setChant(StringBuilder chant) { chant.append("!"); this.chant = chant; }
+
+        // the same with a StringBuffer
+        private StringBuffer hymn = new StringBuffer("start");
+        public StringBuffer getHymn() { return hymn; }
+        public void setHymn(StringBuffer hymn) { hymn.append("!"); this.hymn = hymn; }
+
+        // the getter changes the text
+        private StringBuilder jingle = new StringBuilder("start");
+        public StringBuilder getJingle() { return jingle.append("!"); }
+
+        // the same with an attribute that cannot be set
+        private final StringBuilder echo = new StringBuilder("start");
+        public StringBuilder getEcho() { return echo.append("!"); }
+
+        // the setter stores the first text and writes later ones into it
+        private StringBuilder ballad;
+        public StringBuilder getBallad() { return ballad; }
+        public void setBallad(StringBuilder ballad) {
+            if (this.ballad == null) this.ballad = ballad;
+            else { this.ballad.setLength(0); this.ballad.append(ballad); }
+        }
+
+        // the setter always writes into the same text
+        private static StringBuilder slogan = new StringBuilder("start");
+        public static StringBuilder getSlogan() { return slogan; }
+        public static void setSlogan(StringBuilder text) { slogan.setLength(0); slogan.append(text); }
+
+        // the setter stores a valid text, but writes an empty one into the old text
+        private StringBuilder sonnet = new StringBuilder("start");
+        public StringBuilder getSonnet() { return sonnet; }
+        public void setSonnet(StringBuilder sonnet) {
+            if (sonnet.isEmpty()) this.sonnet.setLength(0);
+            else this.sonnet = sonnet;
+        }
+
+        // the setter keeps the old text for an empty one, the getter returns a copy
+        private StringBuilder psalm = new StringBuilder("start");
+        public StringBuilder getPsalm() { return new StringBuilder(psalm); }
+        public void setPsalm(StringBuilder psalm) { if (!psalm.isEmpty()) this.psalm = psalm; }
+
+        // the setter does something Ares forbids for a negative value, in the same or in another thread
+        private int guarded = 1;
+        public void setGuarded(int guarded) {
+            if (guarded < 0) throw new SecurityException("forbidden by the sandbox");
+            this.guarded = guarded;
+        }
+        private int fenced = 1;
+        public void setFenced(int fenced) {
+            if (fenced < 0) throw new CompletionException(new SecurityException("forbidden by the sandbox"));
+            this.fenced = fenced;
+        }
 
         // a label that must not be null
         private String label = "start";

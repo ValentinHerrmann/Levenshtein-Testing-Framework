@@ -213,6 +213,163 @@ class GettersSettersTestTest {
         }
     }
 
+    /** Texts of a {@link StringBuilder} are compared by content, although its {@code equals} compares identity. */
+    @Nested
+    class Texts {
+
+        private List<StringBuilder> samples() {
+            return List.of(new StringBuilder("Alpha"), new StringBuilder("beta"), new StringBuilder());
+        }
+
+        private void test(String name, Class<?> type) {
+            String suffix = Character.toUpperCase(name.charAt(0)) + name.substring(1);
+            w.testGettersSetters(attribute(name, type), samples(), getter("get" + suffix, type), setter("set" + suffix, type));
+        }
+
+        /** The setter must not accept an empty text. */
+        private void testNotEmpty(String name) {
+            String suffix = Character.toUpperCase(name.charAt(0)) + name.substring(1);
+            w.testGettersSetters(attribute(name, StringBuilder.class), samples(), (StringBuilder s) -> !s.isEmpty(),
+                    getter("get" + suffix, StringBuilder.class), setter("set" + suffix, StringBuilder.class));
+        }
+
+        @Test
+        void copiesAreAccepted() {
+            assertThatCode(() -> test("motto", StringBuilder.class)).doesNotThrowAnyException();
+            assertThatCode(() -> test("refrain", StringBuilder.class)).doesNotThrowAnyException();
+            assertThatCode(() -> test("verse", CharSequence.class)).doesNotThrowAnyException();
+        }
+
+        @Test
+        void copiesAreRejectedIfTheSameObjectIsRequired() {
+            LevenshteinSettings.setGettersSettersRequireSameObject(true);
+            assertThat(failure(() -> test("motto", StringBuilder.class)))
+                    .contains("Expected: \"Alpha\"\nActual:   \"Alpha\"\n(9 of 9 cases failed)\nHint: Expected and Actual are different objects");
+            // also if only one of the two is a String
+            assertThat(failure(() -> test("verse", CharSequence.class)))
+                    .contains("Expected: \"Alpha\"\nActual:   \"Alpha\"\n(6 of 9 cases failed)\nHint: Expected and Actual are different objects");
+            assertThatCode(() -> testNotEmpty("chorus")).doesNotThrowAnyException();
+            // also a copy of the kept text
+            assertThat(failure(() -> testNotEmpty("psalm"))).contains("(6 of 9 cases failed)");
+        }
+
+        @Test
+        void theRuleItself() {
+            StringBuilder ab = new StringBuilder("ab");
+            assertThat(GettersSettersTest.same(ab, new StringBuilder("ab"))).isTrue();
+            assertThat(GettersSettersTest.same(ab, "ab")).isTrue();
+            assertThat(GettersSettersTest.same(ab, null)).isFalse();
+            LevenshteinSettings.setGettersSettersRequireSameObject(true);
+            assertThat(GettersSettersTest.same(ab, ab)).isTrue();
+            assertThat(GettersSettersTest.same(ab, new StringBuilder("ab"))).isFalse();
+            assertThat(GettersSettersTest.same(ab, "ab")).isFalse();
+            assertThat(GettersSettersTest.same("ab", ab)).isFalse();
+            assertThat(GettersSettersTest.same("ab", new String("ab"))).isTrue();
+            assertThat(GettersSettersTest.same(null, null)).isTrue();
+            assertThat(GettersSettersTest.same(ab, null)).isFalse();
+            assertThat(GettersSettersTest.same("ab", null)).isFalse();
+        }
+
+        @Test
+        void otherTextFailsWithoutTheObjectHint() {
+            assertThat(failure(() -> w.testGettersSetters(attribute("banner", StringBuilder.class), samples(),
+                    getter("getBanner", StringBuilder.class)))).isEqualTo("""
+                    Method:   getBanner()
+                    Scenario: attribute -> getter, attribute banner
+                    Input:    banner = "Alpha"
+                    Expected: "Alpha"
+                    Actual:   ""
+                    (2 of 3 cases failed)""");
+        }
+
+        @Test
+        void invalidTextWrittenInPlaceIsNotUnchanged() {
+            assertThat(failure(() -> testNotEmpty("refrain"))).isEqualTo("""
+                    Method:   setRefrain(StringBuilder)
+                    Scenario: setter -> attribute, attribute refrain
+                    Input:    setRefrain("")
+                    Expected: value rejected (unchanged "beta" or exception)
+                    Actual:   ""
+                    (2 of 9 cases failed)""");
+            assertThatCode(() -> testNotEmpty("chorus")).doesNotThrowAnyException();
+        }
+
+        @Test
+        void invalidTextWrittenInPlaceIsNotUnchangedIfTheSameObjectIsRequired() {
+            LevenshteinSettings.setGettersSettersRequireSameObject(true);
+            assertThat(failure(() -> testNotEmpty("sonnet"))).isEqualTo("""
+                    Method:   setSonnet(StringBuilder)
+                    Scenario: setter -> attribute, attribute sonnet
+                    Input:    setSonnet("")
+                    Expected: value rejected (unchanged "beta" or exception)
+                    Actual:   ""
+                    (2 of 9 cases failed)""");
+        }
+
+        @Test
+        void setterThatChangesItsArgumentFails() {
+            assertThat(failure(() -> test("chant", StringBuilder.class))).isEqualTo("""
+                    Method:   setChant(StringBuilder)
+                    Scenario: setter -> attribute, attribute chant
+                    Input:    setChant("Alpha")
+                    Expected: "Alpha"
+                    Actual:   "Alpha!"
+                    (6 of 9 cases failed)""");
+            assertThat(failure(() -> w.testGettersSetters(attribute("hymn", StringBuffer.class),
+                    List.of(new StringBuffer("Alpha"), new StringBuffer("beta")), setter("setHymn", StringBuffer.class))))
+                    .contains("Expected: \"Alpha\"\nActual:   \"Alpha!\"\n(2 of 2 cases failed)");
+        }
+
+        @Test
+        void getterThatChangesTheAttributeFails() {
+            assertThat(failure(() -> w.testGettersSetters(attribute("jingle", StringBuilder.class), samples(),
+                    getter("getJingle", StringBuilder.class)))).isEqualTo("""
+                    Method:   getJingle()
+                    Scenario: attribute -> getter, attribute jingle
+                    Input:    jingle = "Alpha"
+                    Expected: "Alpha"
+                    Actual:   "Alpha!"
+                    (3 of 3 cases failed)""");
+            assertThat(failure(() -> w.testGettersSetters(
+                    new AttributeWrapper<>(w, "echo", StringBuilder.class, "private final"),
+                    getter("getEcho", StringBuilder.class)))).isEqualTo("""
+                    Method:   getEcho()
+                    Scenario: attribute -> getter, attribute echo
+                    Input:    echo = "start"
+                    Expected: "start"
+                    Actual:   "start!\"""");
+        }
+
+        @Test
+        void laterChangesOfAStoredTextDoNotChangeTheSamples() {
+            List<StringBuilder> samples = samples();
+            assertThatCode(() -> w.testGettersSetters(attribute("ballad", StringBuilder.class), samples,
+                    getter("getBallad", StringBuilder.class), setter("setBallad", StringBuilder.class)))
+                    .doesNotThrowAnyException();
+            assertThat(samples).extracting(StringBuilder::toString).containsExactly("Alpha", "beta", "");
+            assertThatCode(() -> w.testGettersSetters(
+                    new AttributeWrapper<>(w, "slogan", StringBuilder.class, "private static"), samples,
+                    new MethodWrapper<>(w, "getSlogan", StringBuilder.class, "public static"),
+                    new MethodWrapper<>(w, "setSlogan", void.class, new Class<?>[]{StringBuilder.class}, "public static")))
+                    .doesNotThrowAnyException();
+            assertThat(samples).extracting(StringBuilder::toString).containsExactly("Alpha", "beta", "");
+        }
+
+        @Test
+        void invalidTextLikeTheOldOneIsNotUnchangedInAnotherObject() {
+            List<StringBuilder> emptyFirst = List.of(new StringBuilder(), new StringBuilder("beta"));
+            assertThat(failure(() -> w.testGettersSetters(attribute("anthem", StringBuilder.class), emptyFirst,
+                    (StringBuilder s) -> !s.isEmpty(), getter("getAnthem", StringBuilder.class),
+                    setter("setAnthem", StringBuilder.class)))).isEqualTo("""
+                    Method:   setAnthem(StringBuilder)
+                    Scenario: setter -> attribute, attribute anthem
+                    Input:    setAnthem("")
+                    Expected: value rejected (unchanged "" or exception)
+                    Actual:   ""
+                    (1 of 6 cases failed)""");
+        }
+    }
+
     @Nested
     class Subtests {
 
@@ -257,6 +414,35 @@ class GettersSettersTestTest {
                     Expected: -3
                     Actual:   AssertionError: no negatives
                     (2 of 15 cases failed)""");
+        }
+
+        @Test
+        void assertionErrorOfAnotherThreadIsOneFailedCase() {
+            String message = failure(() -> w.testGettersSetters(attribute("pooled", int.class),
+                    getter("getPooled", int.class), setter("setPooled", int.class)));
+            assertThat(message).isEqualTo("""
+                    Method:   setPooled(int)
+                    Scenario: setter -> attribute, attribute pooled
+                    Input:    setPooled(-3)
+                    Expected: -3
+                    Actual:   CompletionException: AssertionError: no negatives
+                    (2 of 15 cases failed)""");
+        }
+
+        @Test
+        void securityViolationOfAnotherThreadIsPassedOn() {
+            assertThatThrownBy(() -> w.testGettersSetters(attribute("sandboxed", int.class), getter("getSandboxed", int.class)))
+                    .isExactlyInstanceOf(SecurityException.class).hasMessage("forbidden by the sandbox");
+        }
+
+        @Test
+        void securityViolationForAnInvalidValueIsNoRejection() {
+            for (String name : List.of("guarded", "fenced")) {
+                String setterName = "set" + Character.toUpperCase(name.charAt(0)) + name.substring(1);
+                assertThatThrownBy(() -> w.testGettersSetters(attribute(name, int.class), List.of(5, -1),
+                        (Integer v) -> v >= 0, setter(setterName, int.class)))
+                        .as(name).isExactlyInstanceOf(SecurityException.class).hasMessage("forbidden by the sandbox");
+            }
         }
 
         @Test

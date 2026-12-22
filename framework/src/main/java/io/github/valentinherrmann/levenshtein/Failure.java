@@ -191,8 +191,9 @@ public final class Failure {
     }
 
     /**
-     * Like {@link #thrown(Throwable)} for a call that should have thrown another exception. If both exceptions
-     * have the same simple name (e.g. an own class {@code UnsupportedOperationException} of the student), the
+     * Like {@link #thrown(Throwable)} for a call that should have thrown another exception. If the thrown exception
+     * (also one inside the wrapper of another thread, see {@link Invocations#levels(Throwable)}) is a different
+     * class with the same simple name (e.g. an own class {@code UnsupportedOperationException} of the student), the
      * Expected and Actual lines show the full class names.
      *
      * @param expectedType the expected exception type
@@ -200,11 +201,11 @@ public final class Failure {
      */
     void thrownInsteadOf(Class<?> expectedType, Throwable t) {
         thrown(t);
-        String simpleName = t.getClass().getSimpleName();
-        if (simpleName.equals(expectedType.getSimpleName()) && actual.startsWith(simpleName)) {
+        if (Invocations.levels(t).stream().map(Throwable::getClass)
+                .anyMatch(c -> c != expectedType && c.getSimpleName().equals(expectedType.getSimpleName()))) {
             this.expected = Messages.FAILURE_EXPECTED_EXCEPTION.format(expectedType.getName());
             this.expectedValue = null;
-            this.actual = t.getClass().getName() + actual.substring(simpleName.length());
+            this.actual = Invocations.describe(t, Class::getName);
         }
     }
 
@@ -411,7 +412,7 @@ public final class Failure {
      */
     private String[] shownValues() {
         if (rawValues && expected != null && expected.equals(actual)
-                && expectedValue != null && !Objects.deepEquals(expectedValue, actualValue)) {
+                && expectedValue != null && !Invocations.sameContent(expectedValue, actualValue)) {
             return new String[] {Invocations.describeValueExactly(expectedValue),
                     Invocations.describeValueExactly(actualValue)};
         }
@@ -458,8 +459,9 @@ public final class Failure {
 
     /**
      * Formats a value the same way in every failure message: {@code double} and {@code float} values with
-     * {@link LevenshteinSettings#getDecimals()} decimals (dot as separator), strings in double quotes, characters
-     * in single quotes, {@code null}, arrays and collections in brackets, very long values cut.
+     * {@link LevenshteinSettings#getDecimals()} decimals (dot as separator), strings and every other
+     * {@link CharSequence} (e.g. a {@link StringBuilder}) in double quotes, characters in single quotes,
+     * {@code null}, arrays and collections in brackets, very long values cut.
      *
      * @param value any value
      * @return the formatted value
@@ -471,7 +473,8 @@ public final class Failure {
     /**
      * Runs student code and turns an exception or error it throws into a failure block (Actual: the exception),
      * also an error of the virtual machine such as {@link OutOfMemoryError}. Failures ({@link AssertionError}) and
-     * security violations are passed on unchanged.
+     * security violations are passed on unchanged, also out of the {@link java.util.concurrent.ExecutionException}
+     * or {@link java.util.concurrent.CompletionException} of another thread.
      *
      * @param code the code to run, e.g. {@code () -> wrapper.invokeRaw(...)} or a call of a student method
      * @param <R> the result type
@@ -556,7 +559,7 @@ public final class Failure {
      * @return the hint for an error of the virtual machine in its cause chain, or {@code null} if there is none
      */
     private static Messages hintFor(Throwable t) {
-        for (int i = 0; t != null && i < 5; i++, t = t.getCause()) {
+        for (int i = 0; t != null && i < 5; i++, t = Invocations.causeOf(t)) {
             if (t instanceof StackOverflowError) {
                 return Messages.FAILURE_STACK_OVERFLOW_HINT;
             }
