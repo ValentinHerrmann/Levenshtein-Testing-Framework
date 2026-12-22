@@ -110,7 +110,8 @@ List<DynamicTest> structure() {
 | `ONE_PER_MEMBER` | `Class[Car]`, `Constructor[public Car(String, int)]`, `Attribute[Car.price]`, `Method[Car.public void start()]`, ... |
 
 Pick the level that matches your grading granularity: each generated test is its own test case (on
-Artemis, too).
+Artemis, too). Gradle reports it with the name above, Maven's Surefire with the factory method and the position
+(`structure()[1]`, `structure()[2]`, ...), in the same order.
 
 * The order is deterministic; duplicate names get a `#2` suffix instead of replacing each other.
 * A group without wrappers gets no test (e.g. no `Attributes[OpenAirStage]` for a subclass without own
@@ -439,6 +440,58 @@ Hint: an OutOfMemoryError usually means that a loop keeps making a String or a l
   and keeps its type with the expected and actual values. A block that already counts cases of its own (e.g.
   from `testGettersSetters`) keeps its count.
 
+### Partial points with case groups
+
+Artemis weights whole tests, so one test over all cases gives no points if a single case fails.
+`Failure.caseGroupTestFactory(name, body, groups...)` creates one test per named case group instead, and each group
+gets its own weight in Artemis:
+
+```java
+@TestFactory
+List<DynamicTest> chooseProp() {
+    return Failure.caseGroupTestFactory("testChooseProp", key -> {
+                String actual = wrapper.chooseProp().invoke(key);
+                if (!Objects.equals(actual, expectedProp(key))) {
+                    throw Failure.of(wrapper.chooseProp()).arguments(key)
+                            .expected(expectedProp(key)).actual(actual)
+                            .error();
+                }
+            },
+            Failure.caseGroup("knownKeys", List.of("a", "b", "c", "d")),
+            Failure.caseGroup("unknownKeys", List.of("x", "")));
+}
+```
+
+This creates the tests `testChooseProp[knownKeys]` and `testChooseProp[unknownKeys]`, in this order and with these
+names in both build tools. Each test runs [`Failure.forEachCase`](#checking-many-cases) on the cases of its group,
+so a failure shows one block and "(n of m cases failed)" for the group.
+
+* **Names:** Artemis knows a test only by its name. Choose the names once and keep them: a renamed group is a new
+  test without a weight. Students see the names, in every exercise variant, so use neutral ones that do not give
+  the solution away. Avoid commas and parentheses, which separate the tests of a task in the problem statement.
+  A test name must be unique in the whole exercise, hidden tests included: if a result contains two tests with
+  the same name, Artemis scores the whole result with 0.
+* **Registration:** Artemis lists the tests after the first build of the solution; set their weights then. Before
+  its `@Deadline`, a hidden factory fails as a whole and its groups are not reported. To register the groups of
+  hidden tests, add Ares' `@ActivateHiddenBefore` with a time before the exam starts and build the solution
+  before that time. Every solution build between that time and the `@Deadline` (e.g. after a change of the tests)
+  deactivates the groups again, because they are missing in its result, and inactive tests give no points. So
+  build the solution again after the deadline, check that the groups are active, and only then build the
+  submissions.
+* **Cases** of different types work with a body for their common type. For several arguments, use a record as case.
+* **Independent groups:** every group starts with a new default object (`getObj()`) and with reset static
+  attributes, as every test method does. JUnit runs `@BeforeEach` only once for all groups, so prepare objects in
+  the body.
+* **Supervision and timeout:** Ares supervises every group on its own, and the `@StrictTimeout` applies to each
+  group, not to the whole factory. An endless loop still halts the JVM: with Maven, all results of the test class
+  are lost, also those of groups that already passed; Gradle keeps the groups before it. Put a method that is
+  likely to loop into its own test class (see
+  [Ares 2 behaviour worth knowing](ares-setup.md#ares-2-behaviour-worth-knowing)).
+* **Student code belongs into the body**, never into the factory method: an exception there loses all groups at
+  once, and Artemis then reports none of them.
+* **Wrong use** throws an `IllegalArgumentException`: a blank name, no groups, or two groups with the same name
+  (ignoring case, as Artemis does) fail the factory; a group without cases fails its own test, because it would always pass.
+
 ### Detecting resource errors
 
 `Failure.isResourceError(e)` tells whether a failure comes from a `StackOverflowError` or an `OutOfMemoryError`
@@ -541,6 +594,44 @@ class CarHiddenTest {
     void manyRandomCars() { ... }
 }
 ```
+
+## Grading overview for students
+
+Which tests grade a task, and how many points each of them gives, is only in the settings of Artemis. Publish it in
+the problem statement, so students know before the exam that every test gives all of its points or none.
+`GradingOverview.markdown(rows...)` writes the table. Call it from a `main` method in your test folder and run that
+from your IDE; it is not part of a test:
+
+```java
+public static void main(String[] args) throws IOException {
+    LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+    Files.writeString(Path.of("GradingOverview.md"), GradingOverview.markdown(
+            GradingOverview.test("chooseProp", "testChooseProp[knownKeys]", 2),
+            GradingOverview.test("chooseProp", "testChooseProp[unknownKeys]", 1),
+            GradingOverview.hiddenTests("chooseProp", 2),
+            GradingOverview.test("Class Car", "Attributes[Car]", 1.5)));
+}
+```
+
+```markdown
+| Task | Test | Points |
+|---|---|---:|
+| chooseProp | `testChooseProp[knownKeys]` | 2 |
+| chooseProp | `testChooseProp[unknownKeys]` | 1 |
+| chooseProp | hidden tests | 2 |
+| Class Car | `Attributes[Car]` | 1.5 |
+| **Total** | | **6.5** |
+
+Every test gives all of its points or none. A structural test checks a whole group of elements: if one of them is missing or deviates, the whole group gives no points.
+```
+
+* The table shows exactly the rows you pass; nothing is read from the tests or from Artemis. Copy names and points
+  from Artemis, and create the table again when they change.
+* **Do not list hidden tests by name.** `hiddenTests(task, points)` shows their points without a name. Leave the
+  row out if students should not know that there are hidden tests; the total is then too small.
+* A test that is listed twice, a blank name and negative points throw an `IllegalArgumentException`.
+* The class with the `main` method belongs into `theFollowingClassesAreTestClasses`, like every class of the test
+  folder.
 
 ## Exercise Variants
 

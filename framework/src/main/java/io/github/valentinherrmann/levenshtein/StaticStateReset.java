@@ -42,6 +42,9 @@ import java.util.Set;
  *   <li>Within one test the state stays shared on purpose: that is the wrong behaviour the student should see.</li>
  * </ul>
  *
+ * <p><b>Dynamic tests.</b> This extension does not reset between the tests of a {@code @TestFactory} method. The tests
+ * of {@link Failure#caseGroupTestFactory} reset the same state themselves.</p>
+ *
  * <p>The extension is part of {@link LevenshteinTest} and {@link HiddenLevenshteinTest}. Once per test, before
  * the first {@code @BeforeEach} method or else before the test method, it first checks all attribute wrappers
  * created so far (their lookup runs once anyway), so the initial value is recorded before the first test can

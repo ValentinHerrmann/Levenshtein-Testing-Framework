@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
+import java.net.URI;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.valentinherrmann.levenshtein.ClassWrapperTest.W;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -482,6 +486,95 @@ class FailureTest {
         assertThat(seen).containsExactly(1, 2);
         assertThatThrownBy(() -> Failure.forEachCase(null, n -> { })).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> Failure.forEachCase(List.of(1), null)).isInstanceOf(NullPointerException.class);
+    }
+
+    private static List<String> names(List<DynamicTest> tests) {
+        return tests.stream().map(DynamicTest::getDisplayName).toList();
+    }
+
+    private static Throwable run(DynamicTest test) {
+        return catchThrowable(() -> test.getExecutable().execute());
+    }
+
+    @Test
+    void caseGroupTestFactoryCreatesOneTestPerGroupInOrder() {
+        List<Object> checked = new ArrayList<>();
+        List<DynamicTest> tests = Failure.caseGroupTestFactory("testSquare", n -> {
+                    checked.add(n);
+                    if (n.doubleValue() < 0) {
+                        throw Failure.of("square(double)").arguments(n).expected(1).actual(2).error();
+                    }
+                },
+                Failure.caseGroup("positive", List.of(1, 2)),
+                Failure.caseGroup("negative", List.of(-1.5, 3.0, -2.0)),
+                Failure.caseGroup("big", List.of(10L)));
+        assertThat(names(tests)).containsExactly("testSquare[positive]", "testSquare[negative]", "testSquare[big]");
+        assertThat(checked).as("no case runs while the tests are created").isEmpty();
+
+        assertThat(run(tests.get(0))).isNull();
+        assertThat(run(tests.get(1))).isExactlyInstanceOf(AssertionError.class).hasMessage("""
+                Method:   square(double)
+                Input:    -1.50
+                Expected: 1
+                Actual:   2
+                (2 of 3 cases failed)""");
+        assertThat(run(tests.get(2))).as("not affected by the failed group").isNull();
+        assertThat(checked).containsExactly(1, 2, -1.5, 3.0, -2.0, 10L);
+    }
+
+    @Test
+    void caseGroupTestsAreReportedByNameNotByPosition() {
+        DynamicTest test = Failure.caseGroupTestFactory("testF", s -> { }, Failure.caseGroup("a", List.of("x"))).get(0);
+        // without an own source Surefire reports "chooseProp()[1]"
+        assertThat(test.getTestSourceUri()).contains(URI.create("levenshtein:case-group"));
+    }
+
+    @Test
+    void casesOfAGroupAreReadOnceInsideItsTest() {
+        AtomicInteger reads = new AtomicInteger();
+        Iterable<String> cases = () -> {
+            reads.incrementAndGet();
+            return List.of("a", "b").iterator();
+        };
+        Iterable<String> broken = () -> {
+            throw new IllegalStateException("student code");
+        };
+        List<DynamicTest> tests = Failure.caseGroupTestFactory("testF", s -> { },
+                Failure.caseGroup("broken", broken), Failure.caseGroup("ok", cases));
+        assertThat(reads).hasValue(0);
+        assertThat(run(tests.get(0))).isInstanceOf(IllegalStateException.class);
+        assertThat(run(tests.get(1))).isNull();
+        assertThat(reads).hasValue(1);
+    }
+
+    @Test
+    void caseGroupWithoutCasesFailsInsteadOfPassing() {
+        List<DynamicTest> tests = Failure.caseGroupTestFactory("testF", s -> { },
+                Failure.caseGroup("empty", List.of()), Failure.caseGroup("ok", List.of("a")));
+        assertThat(run(tests.get(0))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Case group testF[empty] has no cases, so it would always pass");
+        assertThat(run(tests.get(1))).isNull();
+    }
+
+    @Test
+    void caseGroupTestFactoryRejectsWrongUse() {
+        Failure.CaseGroup<String> group = Failure.caseGroup("a", List.of("x"));
+        for (String blank : new String[] {null, "", " "}) {
+            assertThatThrownBy(() -> Failure.caseGroupTestFactory(blank, s -> { }, group))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("The name of the test factory must not be blank");
+            assertThatThrownBy(() -> Failure.caseGroup(blank, List.of("x")))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("The name of a case group must not be blank");
+        }
+        assertThatThrownBy(() -> Failure.caseGroupTestFactory("testF", s -> { }))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Test factory testF has no case groups");
+        assertThatThrownBy(() -> Failure.caseGroupTestFactory("testF", s -> { }, group, Failure.caseGroup("a", List.of("y"))))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Duplicate case group: testF[a]");
+        assertThatThrownBy(() -> Failure.caseGroupTestFactory("testF", s -> { }, group, Failure.caseGroup("A", List.of("y"))))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Duplicate case group: testF[A]");
+        assertThatThrownBy(() -> Failure.caseGroupTestFactory("testF", null, group))
+                .isInstanceOf(NullPointerException.class).hasMessage("body");
+        assertThatThrownBy(() -> Failure.caseGroup("a", null))
+                .isInstanceOf(NullPointerException.class).hasMessage("cases");
     }
 
     @Test

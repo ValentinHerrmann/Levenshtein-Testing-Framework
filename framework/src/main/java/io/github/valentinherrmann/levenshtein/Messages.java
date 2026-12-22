@@ -647,7 +647,33 @@ public enum Messages {
     /** Thrown internally when a value is null where null is not permitted. */
     NULL_NOT_ALLOWED(
             "Ein Wert war null, der nicht null sein darf",
-            "A value was null that is not allowed to be null");
+            "A value was null that is not allowed to be null"),
+
+    // -------------------------------------------------------------------------
+    // GradingOverview
+    // -------------------------------------------------------------------------
+
+    /** Header line of the table of {@link GradingOverview}. */
+    GRADING_OVERVIEW_HEADER(
+            "| Aufgabe | Test | Punkte |",
+            "| Task | Test | Points |"),
+
+    /** Shown in the test column of {@link GradingOverview} instead of the names of hidden tests. */
+    GRADING_OVERVIEW_HIDDEN_TESTS(
+            "versteckte Tests",
+            "hidden tests"),
+
+    /** Label of the last line of the table of {@link GradingOverview}, the sum of all points. */
+    GRADING_OVERVIEW_TOTAL(
+            "Summe",
+            "Total"),
+
+    /** Shown below the table of {@link GradingOverview}. */
+    GRADING_OVERVIEW_ALL_OR_NOTHING(
+            "Jeder Test gibt alle seine Punkte oder keine. Ein Struktur-Test prüft eine ganze Gruppe "
+                    + "von Elementen: Fehlt eines oder weicht es ab, gibt die ganze Gruppe keine Punkte.",
+            "Every test gives all of its points or none. A structural test checks a whole group of "
+                    + "elements: if one of them is missing or deviates, the whole group gives no points.");
 
 
     private final String german;

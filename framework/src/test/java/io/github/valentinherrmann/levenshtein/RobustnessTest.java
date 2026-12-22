@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.valentinherrmann.levenshtein.fixtures.RobustnessFixtures;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
@@ -19,6 +20,7 @@ import java.util.function.Supplier;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Order;
@@ -445,6 +447,17 @@ class RobustnessTest {
             assertThat(increment.invoke()).isEqualTo(2); // one object within a test
             StaticStateReset.resetAll(); // as before the next test
             assertThat(increment.invoke()).isEqualTo(1);
+        }
+
+        @Test
+        void everyCaseGroupStartsWithANewDefaultObject() {
+            increment.invoke(); // e.g. in @BeforeEach, which JUnit runs once for all groups of a factory
+            List<Integer> results = new ArrayList<>();
+            for (DynamicTest test : Failure.caseGroupTestFactory("testIncrement", n -> results.add(increment.invoke()),
+                    Failure.caseGroup("first", List.of(1, 2)), Failure.caseGroup("second", List.of(1)))) {
+                assertThatCode(() -> test.getExecutable().execute()).doesNotThrowAnyException();
+            }
+            assertThat(results).containsExactly(1, 2, 1); // one object within a group
         }
 
         @Test

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
 import de.tum.cit.ase.ares.api.Policy;
+import io.github.valentinherrmann.levenshtein.Failure;
 import io.github.valentinherrmann.levenshtein.LevenshteinTest;
 import io.github.valentinherrmann.example.tests.wrappers.*;
 
@@ -138,7 +139,7 @@ import java.util.List;
  *   <li>{@link #testImplStart()} - Interface method implementation</li>
  *   <li>{@link #testImplGetSpeed()} - Interface method implementation</li>
  *   <li>{@link #testImplCalculateCost()} - Abstract method implementation</li>
- *   <li>{@link #testImplCalculateCostWithYears()} - Method overloading</li>
+ *   <li>{@link #testImplCalculateCostWithYears()} - Method overloading, one test per case group</li>
  *   <li>{@link #testImplGetInfo()} - Method overriding</li>
  *   <li>{@link #testImplPriceGettersSetters()} - Getter and setter methods</li>
  * </ul>
@@ -626,7 +627,10 @@ public class TestManager {
     }
 
     /**
-     * Tests the calculateCost(int years) method demonstrating method overloading.
+     * Tests the calculateCost(int years) method demonstrating method overloading, with one test per case group:
+     * {@code testImplCalculateCostWithYears[oneYear]} and {@code testImplCalculateCostWithYears[severalYears]}.
+     * Artemis weights every group on its own, so a solution that ignores {@code years} still gets the points of
+     * the first group.
      *
      * <p><b>Method signature:</b> {@code double calculateCost(int years)}</p>
      * <p><b>Expected behavior:</b> Should return 10% of price × years</p>
@@ -634,16 +638,14 @@ public class TestManager {
      *
      * <p>This tests the OOP concept of <b>method overloading</b> (same name, different parameters).</p>
      *
-     * @see TestImpl#testCalculateCostWithYears()
+     * @return one test per case group
+     * @see TestImpl#testCalculateCostWithYears(int)
      */
-    @Test
-    void testImplCalculateCostWithYears() {
-        try {
-            TestImpl.testCalculateCostWithYears();
-        }
-        catch (AssertionError e) {
-            fail(e.getMessage());
-        }
+    @TestFactory
+    List<DynamicTest> testImplCalculateCostWithYears() {
+        return Failure.caseGroupTestFactory("testImplCalculateCostWithYears", TestImpl::testCalculateCostWithYears,
+                Failure.caseGroup("oneYear", List.of(1)),
+                Failure.caseGroup("severalYears", List.of(2, 5, 10)));
     }
 
     /**

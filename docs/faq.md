@@ -115,6 +115,11 @@ setters](writing-tests.md#getters-and-setters).
 Throw `Failure.of(methodWrapper)...error()` instead of an AssertJ assertion, see
 [Reporting failures](writing-tests.md#reporting-failures).
 
+### Students want partial points for a test with many cases
+
+Artemis weights whole tests. Split the cases into groups with `Failure.caseGroupTestFactory`, which creates one test
+per group, see [Partial points with case groups](writing-tests.md#partial-points-with-case-groups).
+
 ### Results depend on the order of the tests
 
 Before each test, `@LevenshteinTest` gives every class wrapper a new default object and resets student attributes
@@ -123,6 +128,8 @@ that are `static` although an instance attribute is expected. What still carries
 * `static final` attributes and the *content* of a static list or map, see [Modifiers](matching.md#modifiers);
 * attributes that the test expects to be `static`, and static attributes without a wrapper;
 * an object pinned with `setCachedObj(obj)`;
+* all state between the dynamic tests of your own `@TestFactory` methods, because JUnit treats a factory like one
+  test (the groups of `Failure.caseGroupTestFactory` are reset);
 * everything, if `LevenshteinSettings.setNewDefaultObjectPerTest(false)` is set or the test class has no
   `@LevenshteinTest`.
 
