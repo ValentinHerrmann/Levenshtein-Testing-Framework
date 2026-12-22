@@ -10,8 +10,10 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -57,6 +59,39 @@ final class Invocations {
     private static final Pattern GENERATED_SUFFIX = Pattern.compile("\\$ByteBuddy\\$\\w+");
 
     private Invocations() {
+    }
+
+    /** The first failure of each class whose initialisation failed here, by its name. */
+    private static final Map<String, Throwable> FAILED_INITIALISATIONS = new ConcurrentHashMap<>();
+
+    /**
+     * Initialises a class. The JVM reports why an initialisation failed only once, so the failure is kept for later
+     * calls and for {@link #firstFailure(Throwable)}.
+     *
+     * @return {@code null}, or why the class cannot be initialised
+     */
+    static Throwable initialisationFailure(Class<?> c) {
+        try {
+            Class.forName(c.getName(), true, c.getClassLoader());
+            return null;
+        }
+        catch (Throwable t) {
+            return FAILED_INITIALISATIONS.computeIfAbsent(c.getName(), name -> t);
+        }
+    }
+
+    /**
+     * @return for the {@link NoClassDefFoundError} of a class whose first failure was kept, that failure; otherwise the
+     *         throwable itself
+     */
+    static Throwable firstFailure(Throwable t) {
+        if (t instanceof NoClassDefFoundError && t.getMessage() != null) {
+            Throwable first = FAILED_INITIALISATIONS.get(t.getMessage().replace("Could not initialize class ", ""));
+            if (first != null) {
+                return first;
+            }
+        }
+        return t;
     }
 
     static Object invoke(Method method, Object target, Object... args) throws Throwable {
@@ -217,6 +252,10 @@ final class Invocations {
         if (t == null) {
             return "<none>";
         }
+        Throwable first = firstFailure(t);
+        if (first != t) {
+            return describe(first, name, depth);
+        }
         // the message of an ExceptionInInitializerError is null; its cause is the exception of the static initializer
         Throwable inside = t instanceof ExceptionInInitializerError ? causeOf(t) : firstWithText(t);
         if (inside != null && inside != t && depth < MAX_DEPTH) {
@@ -370,6 +409,30 @@ final class Invocations {
             copy[i] = copyArray(copy[i], MAX_DEPTH);
         }
         return copy;
+    }
+
+    /**
+     * @return the number of array elements that {@link #copyArrays(Object[])} copies
+     */
+    static long countElements(Object[] args) {
+        long count = 0;
+        for (Object arg : args) {
+            count += countElements(arg, MAX_DEPTH);
+        }
+        return count;
+    }
+
+    private static long countElements(Object value, int levels) {
+        if (value == null || !value.getClass().isArray()) {
+            return 0;
+        }
+        long count = Array.getLength(value);
+        if (levels > 1 && value instanceof Object[] objects) {
+            for (Object element : objects) {
+                count += countElements(element, levels - 1);
+            }
+        }
+        return count;
     }
 
     private static Object copyArray(Object value, int levels) {

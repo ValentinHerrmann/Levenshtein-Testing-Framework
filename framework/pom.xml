@@ -72,7 +72,21 @@
             <version>${byte-buddy.version}</version>
             <scope>provided</scope>
         </dependency>
+        <dependency>
+            <!-- Instrumentation for StaticMock; Ares brings it, too. -->
+            <groupId>net.bytebuddy</groupId>
+            <artifactId>byte-buddy-agent</artifactId>
+            <version>${byte-buddy.version}</version>
+            <scope>provided</scope>
+        </dependency>
 
+        <dependency>
+            <!-- runs test classes as JUnit does, to test the extensions -->
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-testkit</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter-engine</artifactId>

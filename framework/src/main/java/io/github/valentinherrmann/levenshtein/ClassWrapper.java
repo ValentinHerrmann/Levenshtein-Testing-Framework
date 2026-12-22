@@ -729,6 +729,25 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
     }
 
     /**
+     * Starts a {@link StaticMock} of the class: the test can replace static methods of the class and check their calls,
+     * e.g. to test {@code normaliseAll} of a utility class independently of its {@code normalise}.
+     * <pre>{@code
+     * StaticMock<?> tools = toolsWrapper.mockStatic()
+     *         .override(toolsWrapper.normalise, args -> "x");
+     * }</pre>
+     * The class is initialised first. Calls made by static initialisers run the student's code and are not recorded
+     * (see {@link StaticMock}). A missing class, or one whose static attributes cannot be initialised, fails with a
+     * readable message. {@link StaticStateReset} ends the mock after the test.
+     *
+     * @return a new static mock; an earlier one of the same class has ended
+     * @throws IllegalStateException if the Byte Buddy agent is not available in the test JVM
+     * @throws IllegalArgumentException for a class that is not student code, e.g. of the JDK
+     */
+    public StaticMock<T> mockStatic() {
+        return new StaticMock<>(this);
+    }
+
+    /**
      * Creates an object of a subclass of the wrapped class in which each given method returns the result of its
      * function. No constructor of the class runs, so attributes keep their default values. Methods that are not
      * overridden run the student's code. Same as {@code mock().override(...)...obj()}; use {@link #mock()} to

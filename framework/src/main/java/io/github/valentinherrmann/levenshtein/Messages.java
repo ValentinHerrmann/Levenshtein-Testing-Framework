@@ -281,6 +281,14 @@ public enum Messages {
             "Das Erstellen von Instanzen einer Unterklasse von %s ist fehlgeschlagen. Der Konstruktor ist möglicherweise nicht korrekt implementiert. Dies kann dazu führen, dass nachfolgende Tests fehlschlagen. Fehler: %s",
             "Creating instances of a subclass of %s failed. Constructor may not be implemented correctly. This might also cause subsequent tests to fail. Error: %s"),
 
+    /**
+     * Shown when a class is needed whose static attributes or static initializer fail.
+     * Placeholders: (1) class name, (2) description of the exception.
+     */
+    CLASS_INITIALIZATION_FAILED(
+            "Die Klasse %s kann nicht verwendet werden, weil die Initialisierung ihrer statischen Attribute fehlschlägt. Fehler: %s",
+            "Class %s cannot be used because the initialisation of its static attributes fails. Error: %s"),
+
     // -------------------------------------------------------------------------
     // ClassWrapper – mocks (mock(), newObjOverriding, newObjWithoutConstructor)
     // -------------------------------------------------------------------------
@@ -342,6 +350,14 @@ public enum Messages {
     MOCK_RECORDED_CALLS(
             "Aufrufe: %s",
             "Calls: %s"),
+
+    /**
+     * Shown when the arguments of calls are needed that were not all kept.
+     * Placeholders: (1) method signature, (2) class name, (3) the most array elements kept per method.
+     */
+    MOCK_ARGUMENTS_NOT_RECORDED(
+            "Die Argumente der Aufrufe von %s in Klasse %s stehen nicht zur Verfügung: Die an die Methode übergebenen Arrays haben zusammen mehr als %d Elemente. Nur die Anzahl der Aufrufe kann geprüft werden.",
+            "The arguments of the calls of %s in class %s are not available: the arrays passed to it have more than %d elements altogether. Only the number of calls can be checked."),
 
     // -------------------------------------------------------------------------
     // Failure – the block of every behaviour failure

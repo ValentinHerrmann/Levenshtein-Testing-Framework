@@ -6,7 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.ase.ares.api.Policy;
 import de.tum.cit.ase.ares.api.StrictTimeout;
 import io.github.valentinherrmann.example.vehicles.SandboxControl;
+import io.github.valentinherrmann.levenshtein.ClassWrapper;
 import io.github.valentinherrmann.levenshtein.LevenshteinTest;
+import io.github.valentinherrmann.levenshtein.MethodWrapper;
+import io.github.valentinherrmann.levenshtein.StaticMock;
 
 import org.junit.jupiter.api.Test;
 import org.junit.platform.commons.support.AnnotationSupport;
@@ -33,6 +36,22 @@ public class SecurityControlTest {
         assertThatThrownBy(SandboxControl::readTestConfiguration)
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("SecurityPolicy.yaml");
+    }
+
+    /** Static mocks must work in this setup, and the sandbox must stay active with them and after them. */
+    @Test
+    void staticMocksWorkInTheSandbox() throws Exception {
+        ClassWrapper<Object> control =
+                ClassWrapper.reference("SandboxControl", "io.github.valentinherrmann.example.vehicles");
+        MethodWrapper<Object, String> readPermittedFile =
+                new MethodWrapper<>(control, "readPermittedFile", String.class, "public", "static");
+        try (StaticMock<Object> mock = control.mockStatic().returning(readPermittedFile, "mocked")) {
+            assertThat(SandboxControl.readPermittedFile()).isEqualTo("mocked");
+            mock.assertCalled(readPermittedFile, 1);
+            testConfigurationIsNotReadableByStudentCode();
+        }
+        permittedFileIsReadable();
+        testConfigurationIsNotReadableByStudentCode();
     }
 
     /** The composed annotation must carry the Ares test type and a default deadline. */

@@ -382,7 +382,8 @@ public final class Failure {
      * The tests are named {@code name[group]}, e.g. {@code testChooseProp[knownKeys]}, in the order of the groups.
      *
      * <p>The cases are read and the body runs only inside the tests, so under the supervision and the timeout of
-     * Ares. Each test first resets the state like {@link StaticStateReset} does before a test method, so one group
+     * Ares. Each test first resets the state like {@link StaticStateReset} does before a test method (which also ends
+     * all {@linkplain StaticMock static mocks}: start them in the body), so one group
      * cannot influence the next: prepare objects in the body, because JUnit runs {@code @BeforeEach} methods only
      * once for all groups.</p>
      *
@@ -680,6 +681,7 @@ public final class Failure {
      */
     private static Messages hintFor(Throwable t) {
         for (int i = 0; t != null && i < 5; i++, t = Invocations.causeOf(t)) {
+            t = Invocations.firstFailure(t);
             if (t instanceof StackOverflowError) {
                 return Messages.FAILURE_STACK_OVERFLOW_HINT;
             }

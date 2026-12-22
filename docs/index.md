@@ -41,7 +41,8 @@ Closest:	strat() (40 % of the name differs, up to 20 % counts as a typo)
 * **Recursion, loops and streams**: require recursion or streams, forbid loops or streams, without running the
   student's code
 * **Independent tests**: objects without running a student constructor, test-owned method overrides and call
-  checks (`mock()`), checks of what a constructor passes to `super(...)`
+  checks (`mock()`), also for static methods (`mockStatic()`), checks of what a constructor passes to
+  `super(...)`
 * **Student classes as member types**: attributes, return and parameter types may be other student classes,
   found with the same tolerance
 * **Abstract classes and interfaces** instantiated through Byte Buddy subclasses
@@ -81,7 +82,7 @@ your exam repository, write your first wrapper and test, and read the results.
 |---|---|
 | [Quick Start](quick-start.md) | From zero to a running test in four steps |
 | [Writing Tests](writing-tests.md) | Wrapper cheat sheet, structural and behavioural tests, getters and setters, recursion, loops and streams, failure format, partial points, grading overview, configuration, annotations |
-| [Independent Tests and Mocks](independent-tests.md) | Objects without constructor, method overrides and call checks, so one mistake fails one test |
+| [Independent Tests and Mocks](independent-tests.md) | Objects without constructor, overrides and call checks of methods, also static ones, so one mistake fails one test |
 | [Ares 2 Setup in Detail](ares-setup.md) | Dependencies, build wiring, reserved-package guard, security policy, Ares 2 pitfalls |
 | [How Matching Works](matching.md) | How the student's elements are found and graded as `EXACT`, `DEVIATES` or `MISSING`; types and modifiers |
 | [Architecture](architecture.md) | How the parts fit together, class overview and diagrams |

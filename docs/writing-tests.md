@@ -583,7 +583,7 @@ so a failure shows one block and "(n of m cases failed)" for the group.
   submissions.
 * **Cases** of different types work with a body for their common type. For several arguments, use a record as case.
 * **Independent groups:** every group starts with a new default object (`getObj()`) and with reset static
-  attributes, as every test method does. JUnit runs `@BeforeEach` only once for all groups, so prepare objects in
+  attributes and without static mocks, as every test method does. JUnit runs `@BeforeEach` only once for all groups, so prepare objects in
   the body.
 * **Supervision and timeout:** Ares supervises every group on its own, and the `@StrictTimeout` applies to each
   group, not to the whole factory. An endless loop still halts the JVM: with Maven, all results of the test class
@@ -634,7 +634,8 @@ an instance throws `AbstractMethodError`; test interface behaviour through an im
 
 A mistake in one student member should fail only the tests of that member. `newObjWithoutConstructor()`,
 `newObjOverriding(...)` and `mock()` create objects without running a student constructor, replace single student
-methods with test code and record calls. See [Independent Tests and Mocks](independent-tests.md).
+methods with test code and record calls. `mockStatic()` does the same for the static methods of a class. See
+[Independent Tests and Mocks](independent-tests.md).
 
 ## Configuration
 
