@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
+import io.github.valentinherrmann.levenshtein.fixtures.TypeFixtures;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.List;
@@ -363,5 +364,89 @@ class UtilsTest {
         assertThat(Utils.selectWorstExistence(UNCHECKED, EXACT)).isEqualTo(EXACT);
         assertThat(Utils.selectWorstExistence(DEVIATES, UNCHECKED)).isEqualTo(DEVIATES);
         assertThat(Utils.selectWorstExistence(UNCHECKED, UNCHECKED)).isEqualTo(UNCHECKED);
+    }
+
+    @Nested
+    class TypeDeviation { // docs/matching.md, sections "Types" and "How the candidate is chosen"
+
+        @Test
+        void closerTypesGetLowerScores() {
+            assertThat(Utils.typeDeviation(int.class, int.class)).isZero();
+            assertThat(Utils.typeDeviation(int.class, Integer.class)).isEqualTo(1);
+            assertThat(Utils.typeDeviation(int.class, long.class)).isEqualTo(2);
+            assertThat(Utils.typeDeviation(int[].class, Integer[].class)).isEqualTo(Utils.BOXED_ARRAY_SCORE);
+            // one type per level: Forward, Player | + Athlete | + Object
+            assertThat(Utils.typeDeviation(TypeFixtures.Forward.class, TypeFixtures.Player.class)).isEqualTo(2 * Utils.SUPERTYPE_SCORE);
+            assertThat(Utils.typeDeviation(TypeFixtures.Forward.class, TypeFixtures.Athlete.class)).isEqualTo(3 * Utils.SUPERTYPE_SCORE);
+            assertThat(Utils.typeDeviation(TypeFixtures.Forward.class, Object.class)).isEqualTo(4 * Utils.SUPERTYPE_SCORE);
+            assertThat(Utils.typeDeviation(TypeFixtures.Athlete.class, Object.class)).isEqualTo(2 * Utils.SUPERTYPE_SCORE);
+        }
+
+        @Test
+        void moreGeneralTypesOfPrimitives() {
+            assertThat(Utils.typeDeviation(int.class, Object.class)).isPositive();
+            assertThat(Utils.typeDeviation(int.class, Number.class)).isPositive();
+            assertThat(Utils.typeDeviation(double.class, Comparable.class)).isPositive();
+            assertThat(Utils.typeDeviation(boolean.class, Object.class)).isPositive();
+            assertThat(Utils.typeDeviation(boolean.class, Number.class)).isEqualTo(-1);
+            assertThat(Utils.typeDeviation(void.class, Object.class)).isEqualTo(-1);
+            assertThat(Utils.typeDeviation(Object.class, int.class)).isEqualTo(-1);
+            assertThat(Utils.typeDeviation(Object.class, String.class)).isEqualTo(-1);
+            assertThat(Utils.typeDeviation(TypeFixtures.Player.class, TypeFixtures.Forward.class)).isEqualTo(-1);
+        }
+
+        @Test
+        void arraysOnlyMatchWithTheSameElementTypeUpToBoxing() {
+            assertThat(Utils.typeDeviation(Boolean[].class, boolean[].class)).isEqualTo(Utils.BOXED_ARRAY_SCORE);
+            assertThat(Utils.typeDeviation(boolean[][].class, Boolean[][].class)).isEqualTo(Utils.BOXED_ARRAY_SCORE);
+            assertThat(Utils.typeDeviation(int[].class, long[].class)).isEqualTo(-1);
+            assertThat(Utils.typeDeviation(int[].class, double[].class)).isEqualTo(-1);
+            assertThat(Utils.typeDeviation(int[].class, Long[].class)).isEqualTo(-1);
+            assertThat(Utils.typeDeviation(int[].class, Integer.class)).isEqualTo(-1);
+            assertThat(Utils.typeDeviation(int.class, Integer[].class)).isEqualTo(-1);
+            assertThat(Utils.typeDeviation(int[].class, Integer[][].class)).isEqualTo(-1);
+            assertThat(Utils.typeDeviation(int[].class, Object[].class)).isEqualTo(-1);
+            assertThat(Utils.typeDeviation(int[].class, Object.class)).isPositive();
+            assertThat(Utils.typeDeviation(String[].class, Object[].class)).isPositive();
+        }
+
+        @Test
+        void parametersAddUpAndOneMismatchIsEnough() {
+            assertThat(Utils.parameterDeviation(new Class<?>[]{int.class, int.class}, new Class<?>[]{Integer.class, long.class})).isEqualTo(3);
+            assertThat(Utils.parameterDeviation(new Class<?>[]{int.class}, new Class<?>[]{int.class, int.class})).isEqualTo(-1);
+            assertThat(Utils.parameterDeviation(new Class<?>[]{int.class, String.class}, new Class<?>[]{int.class, int.class})).isEqualTo(-1);
+            assertThat(Utils.parameterDeviation(new Class<?>[]{null}, new Class<?>[]{String.class})).isEqualTo(Utils.UNRESOLVED_PARAMETER_SCORE);
+            assertThat(Utils.parameterDeviation(new Class<?>[]{null}, new Class<?>[]{int.class})).isEqualTo(-1);
+        }
+
+        @Test
+        void valuesAreConvertedToTheExpectedTypeIfTheStudentsIsMoreGeneral() {
+            assertThat(Utils.valueTypes(new Class<?>[]{double.class, double.class, int[].class, String.class},
+                    new Class<?>[]{Object.class, float.class, Integer[].class, String.class}))
+                    .containsExactly(double.class, float.class, Integer[].class, String.class);
+        }
+
+        @Test
+        void safeCastConvertsArraysOfTheWrapperType() {
+            assertThat(Utils.safeCast(new Boolean[]{true, false}, boolean[].class)).isEqualTo(new boolean[]{true, false});
+            assertThat(Utils.safeCast(new int[]{1, 2}, Integer[].class)).isEqualTo(new Integer[]{1, 2});
+            assertThat(Utils.safeCast(new int[][]{{1}, null, {}}, Integer[][].class)).isEqualTo(new Integer[][]{{1}, null, {}});
+            int[] same = {1};
+            assertThat(Utils.safeCast(same, int[].class)).isSameAs(same);
+            assertThat(Utils.safeCast(same, Object.class)).isSameAs(same);
+        }
+
+        @Test
+        void arraysThatDoNotFitFailReadably() {
+            LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+            assertThatThrownBy(() -> Utils.safeCast(new Boolean[]{true, null}, boolean[].class))
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessage("The value [true, null] of type Boolean[] cannot be converted to the expected type boolean[].");
+            assertThatThrownBy(() -> Utils.safeCast(new Boolean[][]{{null}}, boolean[][].class))
+                    .hasMessage("The value [[null]] of type Boolean[][] cannot be converted to the expected type boolean[][].");
+            assertThatThrownBy(() -> Utils.safeCast(new int[]{1}, long[].class)).isInstanceOf(AssertionError.class);
+            assertThatThrownBy(() -> Utils.safeCast(new int[]{1}, Integer.class)).isInstanceOf(AssertionError.class);
+            assertThatThrownBy(() -> Utils.safeCast(1, int[].class)).isInstanceOf(AssertionError.class);
+        }
     }
 }

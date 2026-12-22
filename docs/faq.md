@@ -143,8 +143,8 @@ that are `static` although an instance attribute is expected. What still carries
   `@LevenshteinTest` composes Ares 2 annotations, and the wrappers call student code through Ares 2's
   `ReflectionTestUtils`. EOS 1.1.0 bundles a fork of Ares 1, and whether it works together with Ares 2 has not
   been checked.
-* Method parameter types must match (up to primitive ⇄ wrapper or numeric type); reordered parameters are
-  `MISSING`.
+* Method parameter types must match (up to primitive ⇄ wrapper, also as array elements, another numeric type or a
+  more general type, see [Types](matching.md#types)); reordered parameters are `MISSING`.
 * Mocks (`mock()`, `newObjOverriding`) cannot replace `final` classes or methods, records, enums, sealed
   classes, `static` or `private` methods, or constructors, and an attribute read directly by student code
   bypasses every override. See [Independent Tests and Mocks](independent-tests.md#limits).

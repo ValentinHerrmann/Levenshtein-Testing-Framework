@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.valentinherrmann.levenshtein.fixtures.TypeFixtures;
 import io.github.valentinherrmann.levenshtein.fixtures.BaseFixtures;
 import io.github.valentinherrmann.levenshtein.fixtures.Fixtures;
 
@@ -511,6 +512,16 @@ class GettersSettersTestTest {
 
             String missingGetter = failure(() -> w.testGettersSetters(attribute("total", Integer.class),
                     getter("getGhostAttribute", Integer.class), setter("setTotal", Integer.class)));
+            // nothing but the class exists
+            assertThat(failure(() -> w.testGettersSetters(attribute("ghostAttribute", Integer.class),
+                    getter("getGhostAttribute", Integer.class)))).contains("is not implemented as expected");
+            // a sample that would not fit the setter does not hide that the setter is missing
+            assertThat(failure(() -> w.testGettersSetters(attribute("total", Integer.class), List.of(2.5),
+                    setter("setGhostAttribute", Integer.class))))
+                    .contains("setGhostAttribute").contains("is not implemented as expected").doesNotContain("Input:");
+            // a sample of a wrong class is a mistake in the test: no block for the student's getter
+            assertThat(failure(() -> w.testGettersSetters(attribute("total", Integer.class), List.of("x"),
+                    getter("getTotal", Integer.class)))).contains("total").contains("IllegalArgumentException").doesNotContain("Input:");
             // a missing getter is a structural failure: short form, no block
             assertThat(missingGetter)
                     .contains("getGhostAttribute")
@@ -528,6 +539,109 @@ class GettersSettersTestTest {
             assertThatCode(() -> w.testGettersSetters(attribute("initial", char.class), List.of('é', 'ж', 'ß'),
                     getter("getInitial", char.class), setter("setInitial", char.class)))
                     .doesNotThrowAnyException();
+        }
+    }
+
+    /** #56: arrays of the wrapper type; #53: more general types. */
+    @Nested
+    class DeviatingTypes {
+
+        private final TestClassWrapper<Object> boxed = new TestClassWrapper<>("TypeFixtures$BoxedArrays", TestClassWrapper.PKG, "public", "static");
+        private final AttributeWrapper<Object, boolean[]> flags = new AttributeWrapper<>(boxed, "flags", boolean[].class, "private");
+        private final MethodWrapper<Object, boolean[]> getFlags = new MethodWrapper<>(boxed, "getFlags", boolean[].class, "public");
+        private final MethodWrapper<Object, Void> setFlags =
+                new MethodWrapper<>(boxed, "setFlags", void.class, new Class<?>[]{boolean[].class}, "public");
+        private final List<boolean[]> samples = List.of(new boolean[]{true, false}, new boolean[]{false}, new boolean[0]);
+
+        @Test
+        void arraysOfTheWrapperTypePass() {
+            assertThatCode(() -> boxed.testGettersSetters(flags, samples, getFlags, setFlags)).doesNotThrowAnyException();
+            assertThatCode(() -> boxed.testGettersSetters(flags, samples, (boolean[] b) -> b.length >= 0, getFlags, setFlags))
+                    .doesNotThrowAnyException(); // the condition gets a boolean[]
+            LevenshteinSettings.setGettersSettersRequireSameObject(true);
+            assertThatCode(() -> boxed.testGettersSetters(flags, samples, getFlags, setFlags)).doesNotThrowAnyException();
+        }
+
+        @Test
+        void copyIsStillReportedIfTheSameObjectIsRequired() {
+            MethodWrapper<Object, boolean[]> getCopy = new MethodWrapper<>(boxed, "getCopy", boolean[].class, "public");
+            assertThatCode(() -> boxed.testGettersSetters(flags, samples, getCopy)).doesNotThrowAnyException();
+            LevenshteinSettings.setGettersSettersRequireSameObject(true);
+            assertThat(failure(() -> boxed.testGettersSetters(flags, samples, getCopy))).isEqualTo("""
+                    Method:   getCopy()
+                    Scenario: attribute -> getter, attribute flags
+                    Input:    flags = [true, false]
+                    Expected: [true, false]
+                    Actual:   [true, false]
+                    (3 of 3 cases failed)
+                    Hint: Expected and Actual are different objects, but the very same object is required: the setter must store and the getter must return the object itself, not a copy or a new object.""");
+        }
+
+        /** Attribute Boolean[], getter and setter boolean[]: the values are copied on the way. */
+        @Test
+        void mixedArrayTypesAreComparedByContent() {
+            TestClassWrapper<Object> mixed = new TestClassWrapper<>("TypeFixtures$MixedArrays", TestClassWrapper.PKG, "public", "static");
+            AttributeWrapper<Object, boolean[]> attribute = new AttributeWrapper<>(mixed, "flags", boolean[].class, "private");
+            MethodWrapper<Object, boolean[]> getter = new MethodWrapper<>(mixed, "getFlags", boolean[].class, "public");
+            MethodWrapper<Object, Void> setter =
+                    new MethodWrapper<>(mixed, "setFlags", void.class, new Class<?>[]{boolean[].class}, "public");
+            assertThatCode(() -> mixed.testGettersSetters(attribute, samples, getter, setter)).doesNotThrowAnyException();
+            LevenshteinSettings.setGettersSettersRequireSameObject(true);
+            assertThat(failure(() -> mixed.testGettersSetters(attribute, samples, getter, setter)))
+                    .contains("(9 of 9 cases failed)").contains("Hint: Expected and Actual are different objects");
+        }
+
+        /** #62: also for a more general type, the student gets a copy of the text and the original is compared. */
+        @Test
+        void textsInAMoreGeneralTypeAreComparedByText() {
+            TestClassWrapper<Object> general = new TestClassWrapper<>("TypeFixtures$GeneralText", TestClassWrapper.PKG, "public", "static");
+            AttributeWrapper<Object, StringBuilder> text = new AttributeWrapper<>(general, "text", StringBuilder.class, "private");
+            MethodWrapper<Object, StringBuilder> getText = new MethodWrapper<>(general, "getText", StringBuilder.class, "public");
+            Class<?>[] builder = {StringBuilder.class};
+            MethodWrapper<Object, Void> setText = new MethodWrapper<>(general, "setText", void.class, builder, "public");
+            MethodWrapper<Object, Void> setLoudText = new MethodWrapper<>(general, "setLoudText", void.class, builder, "public");
+            List<StringBuilder> texts = List.of(new StringBuilder("la"), new StringBuilder());
+            assertThatCode(() -> general.testGettersSetters(text, texts, getText, setText)).doesNotThrowAnyException();
+            assertThat(failure(() -> general.testGettersSetters(text, texts, setLoudText)))
+                    .contains("Expected: \"la\"").contains("Actual:   \"la!\"").endsWith("(2 of 2 cases failed)");
+            assertThat(texts.get(0)).hasToString("la");
+        }
+
+        @Test
+        void nullElementForAPrimitiveArrayFailsItsCase() {
+            TestClassWrapper<Object> primitive = new TestClassWrapper<>("TypeFixtures$PrimitiveArrays", TestClassWrapper.PKG, "public", "static");
+            AttributeWrapper<Object, Boolean[]> attribute = new AttributeWrapper<>(primitive, "flags", Boolean[].class, "private");
+            MethodWrapper<Object, Boolean[]> getter = new MethodWrapper<>(primitive, "getFlags", Boolean[].class, "public");
+            MethodWrapper<Object, Void> setter =
+                    new MethodWrapper<>(primitive, "setFlags", void.class, new Class<?>[]{Boolean[].class}, "public");
+            List<Boolean[]> withNull = List.of(new Boolean[]{true}, new Boolean[]{null});
+            assertThat(failure(() -> primitive.testGettersSetters(attribute, withNull, setter)))
+                    .contains("Actual:   Argument 1 ([null]) does not fit the parameter type boolean[] of public void setFlags(boolean[]).")
+                    .endsWith("(1 of 2 cases failed)");
+            assertThat(failure(() -> primitive.testGettersSetters(attribute, withNull, getter)))
+                    .contains("Actual:   The value [null] does not fit the type boolean[] of attribute flags in TypeFixtures$PrimitiveArrays.")
+                    .endsWith("(1 of 2 cases failed)");
+        }
+
+        @Test
+        void moreGeneralTypesGetValuesOfTheExpectedType() {
+            TestClassWrapper<Object> general = new TestClassWrapper<>("TypeFixtures$GeneralPrice", TestClassWrapper.PKG, "public", "static");
+            AttributeWrapper<Object, Double> price = new AttributeWrapper<>(general, "price", double.class, "private");
+            MethodWrapper<Object, Double> getPrice = new MethodWrapper<>(general, "getPrice", double.class, "public");
+            MethodWrapper<Object, Void> setPrice =
+                    new MethodWrapper<>(general, "setPrice", void.class, new Class<?>[]{double.class}, "public");
+            assertThatCode(() -> general.testGettersSetters(price, getPrice, setPrice)).doesNotThrowAnyException();
+            // a sample that does not fit the expected type fails its case only
+            assertThat(failure(() -> general.testGettersSetters(new AttributeWrapper<>(general, "price", int.class, "private"),
+                    List.of(3, 2.5), new MethodWrapper<>(general, "getPrice", int.class, "public"))))
+                    .contains("Input:    price = 2.50\n").contains("does not fit the type int of attribute price")
+                    .endsWith("(1 of 2 cases failed)");
+            // own samples are shown as passed
+            MethodWrapper<Object, Void> setNothing =
+                    new MethodWrapper<>(general, "setNothing", void.class, new Class<?>[]{double.class}, "public");
+            assertThat(failure(() -> general.testGettersSetters(price, List.of(3), setNothing))).contains("Input:    setNothing(3)\n");
+            // the student casts to double: 3 must arrive as 3.0
+            assertThatCode(() -> general.testGettersSetters(price, List.of(3, 4.5), getPrice, setPrice)).doesNotThrowAnyException();
         }
     }
 }

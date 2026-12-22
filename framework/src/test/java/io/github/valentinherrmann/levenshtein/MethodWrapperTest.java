@@ -3,9 +3,12 @@ package io.github.valentinherrmann.levenshtein;
 import static io.github.valentinherrmann.levenshtein.WrapperProperty.Existence.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 
+import io.github.valentinherrmann.levenshtein.fixtures.TypeFixtures;
 import io.github.valentinherrmann.levenshtein.fixtures.CallFixtures;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -309,5 +312,196 @@ class MethodWrapperTest {
 
         CallFixtures.StudentCollection own = new CallFixtures.StudentCollection(new ArrayList<>(List.of(4, 5)));
         assertThat(failure(() -> clear.invokeOnSpecificObject(obj, own))).contains("Input:    []");
+    }
+
+    // #53: more general parameter types ---------------------------------------------------------------
+
+    private final W<Object> overloads = new W<>("TypeFixtures$Overloads", "public", "static");
+
+    private MethodWrapper<Object, String> taking(String name, Class<?>... params) {
+        return new MethodWrapper<>(overloads, name, String.class, params, "public");
+    }
+
+    @Test
+    void moreGeneralParameterDeviatesAndIsUsed() {
+        LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+        W<Object> defender = new W<>("TypeFixtures$Defender", "public", "static");
+        TypeFixtures.Forward rival = new TypeFixtures.Forward();
+        Object obj = new TypeFixtures.Defender(1.5, rival);
+        MethodWrapper<Object, Boolean> marks =
+                new MethodWrapper<>(defender, "marks", boolean.class, new Class<?>[]{TypeFixtures.Forward.class}, "public");
+        assertThat(marks.getOverallExistence()).isEqualTo(DEVIATES);
+        assertThat(marks.toString()).contains("marks(Forward)").contains("marks(Object)").doesNotContain("type does not match");
+        assertThat(marks.invokeOnSpecificObject(obj, rival)).isTrue();
+        assertThat(marks.invokeOnSpecificObject(obj, new TypeFixtures.Forward())).isFalse();
+
+        // the student casts the Object to Double: an int of the test arrives as double, as for a double parameter
+        MethodWrapper<Object, Double> raise =
+                new MethodWrapper<>(defender, "raise", double.class, new Class<?>[]{double.class}, "public");
+        assertThat(raise.invokeOnSpecificObject(obj, 2)).isEqualTo(3.5);
+        assertThat(failure(() -> raise.invokeExpectingException(ClassCastException.class, obj, 2)))
+                .endsWith("Actual:   no exception was thrown");
+
+        MethodWrapper<Object, Double> price = new MethodWrapper<>(defender, "getPrice", double.class, "public");
+        assertThat(price.getOverallExistence()).isEqualTo(DEVIATES); // Object for double as return type
+        assertThat(price.invokeOnSpecificObject(obj)).isEqualTo(1.5);
+    }
+
+    @Test
+    void moreGeneralParameterIsOnlyUsedWithoutACloserMethod() {
+        // the typo with the right parameter was found before #53 and still is
+        MethodWrapper<Object, String> transfer = taking("transfer", TypeFixtures.Forward.class);
+        assertThat(transfer.getActualName()).isEqualTo("transfr");
+        assertThat(taking("flags", boolean[].class).getActualName()).isEqualTo("flagz");
+        assertThat(taking("select", TypeFixtures.Forward.class).getActualParamTypes()).containsExactly(TypeFixtures.Player.class);
+        assertThat(taking("select", String.class).getActualParamTypes()).containsExactly(Object.class);
+        assertThat(taking("narrow", TypeFixtures.Player.class).getOverallExistence()).isEqualTo(MISSING);
+    }
+
+    // #56: arrays of the wrapper type -----------------------------------------------------------------
+
+    private final W<Object> boxed = new W<>("TypeFixtures$BoxedArrays", "public", "static");
+
+    private <R> MethodWrapper<Object, R> boxed(String name, Class<R> type, Class<?>... params) {
+        return new MethodWrapper<>(boxed, name, type, params, "public");
+    }
+
+    @Test
+    void arraysOfTheWrapperTypeAreConverted() {
+        MethodWrapper<Object, Integer> total = boxed("total", int.class, int[].class); // student: int...
+        assertThat(total.getOverallExistence()).isEqualTo(EXACT);
+        assertThat(total.invoke((Object) new int[]{1, 2})).isEqualTo(3);
+        MethodWrapper<Object, Integer> sum = boxed("sum", int.class, int[].class); // student: Integer...
+        assertThat(sum.getOverallExistence()).isEqualTo(DEVIATES);
+        assertThat(sum.invoke((Object) new int[]{1, 2, 3})).isEqualTo(6);
+
+        Object obj = new TypeFixtures.BoxedArrays(new Boolean[]{true, false});
+        MethodWrapper<Object, boolean[]> flags = boxed("getFlags", boolean[].class);
+        assertThat(flags.getOverallExistence()).isEqualTo(DEVIATES);
+        assertThat(flags.invokeOnSpecificObject(obj)).containsExactly(true, false);
+        assertThat(flags.invokeOnSpecificObject(new TypeFixtures.BoxedArrays())).isNull();
+        assertThat(failure(() -> flags.invokeOnSpecificObject(new TypeFixtures.BoxedArrays(new Boolean[1]))))
+                .isEqualTo("The value [null] of type Boolean[] cannot be converted to the expected type boolean[].");
+
+        MethodWrapper<Object, boolean[][]> invert = boxed("invert", boolean[][].class, boolean[][].class);
+        boolean[][] grid = {{true}, {false, true}};
+        assertThat(invert.invoke((Object) grid)).isDeepEqualTo(new boolean[][]{{false}, {true, false}});
+        assertThat(grid).isDeepEqualTo(new boolean[][]{{false}, {true, false}});
+    }
+
+    @Test
+    void changesOfAConvertedArrayReachTheTest() {
+        int[] values = {1, 2, 3};
+        boxed("reverse", void.class, int[].class).invoke((Object) values);
+        assertThat(values).containsExactly(3, 2, 1);
+        assertThat(boxed("reversedFirst", int.class, int[].class).invoke((Object) values)).isEqualTo(1);
+
+        // also if the call throws: a test that the array stays unchanged must fail
+        assertThat(failure(() -> boxed("zeroAndFail", void.class, int[].class).invoke((Object) values)))
+                .contains("Input:    [1, 2, 3]").endsWith("Actual:   IllegalStateException: zeroed");
+        assertThat(values).containsExactly(0, 0, 0);
+        int[] more = {4};
+        assertThat(boxed("zeroAndFail", void.class, int[].class)
+                .invokeExpectingException(IllegalStateException.class, null, (Object) more)).hasMessage("zeroed");
+        assertThat(more).containsExactly(0);
+    }
+
+    @Test
+    void sameArrayForTwoParametersStaysTheSame() {
+        int[] values = {1, 2};
+        assertThat(boxed("fillFirst", boolean.class, int[].class, int[].class).invoke(values, values)).isTrue();
+        assertThat(values).containsExactly(9, 2);
+        int[] other = {1, 2};
+        assertThat(boxed("fillFirst", boolean.class, int[].class, int[].class).invoke(values, other)).isFalse();
+        assertThat(other).containsExactly(1, 2);
+        boxed("raiseLast", void.class, int[].class, int[].class, int[].class).invoke(values, other, other);
+        assertThat(values).containsExactly(9, 2);
+        assertThat(other).containsExactly(3, 2);
+    }
+
+    @Test
+    void sameArrayForParametersOfDifferentTypesKeepsAllChanges() {
+        int[] values = {1, 2, 3};
+        boxed("fillBoth", void.class, int[].class, int[].class).invoke(values, values); // (Integer[], int[])
+        assertThat(values).containsExactly(8, 9, 3);
+    }
+
+    @Test
+    void unchangedInnerArraysAreKept() {
+        boolean[] empty = {};
+        boolean[][] grid = {{true}, empty};
+        boxed("invert", boolean[][].class, boolean[][].class).invoke((Object) grid);
+        assertThat(grid[0]).containsExactly(false);
+        assertThat(grid[1]).isSameAs(empty);
+    }
+
+    @Test
+    void changesInDeeplyNestedArraysReachTheTest() {
+        int[][][][] values = {{{{1, 2}}}};
+        boxed("zeroDeep", void.class, int[][][][].class).invoke((Object) values);
+        assertThat(values[0][0][0]).containsExactly(0, 2);
+    }
+
+    /** Copying the array for each call would take several seconds. */
+    @Test
+    void callsWithALargeArrayOfTheRightTypeStayFast() {
+        int[] values = new int[4_000_000];
+        MethodWrapper<Object, Integer> length = boxed("length", int.class, int[].class);
+        assertTimeout(Duration.ofSeconds(2), () -> {
+            for (int i = 0; i < 3000; i++) {
+                length.invoke((Object) values);
+            }
+        });
+    }
+
+    /** The wrapper of a class with both methods, of which the student only wrote getMinSpeed(Integer[]). */
+    static class SpeedsWrapper extends W<Object> {
+        final MethodWrapper<Object, Integer> min;
+        final MethodWrapper<Object, Integer> max = new MethodWrapper<>(this, "getMaxSpeed", int.class, new Class<?>[]{int[].class}, "public");
+
+        /** For a closer type than an array, only the exact signature belongs to the other wrapper. */
+        final MethodWrapper<Object, Integer> minOfInt = new MethodWrapper<>(this, "getMinSpeed", int.class, new Class<?>[]{int.class}, "public");
+        final MethodWrapper<Object, Integer> maxOfInt = new MethodWrapper<>(this, "getMaxSpeed", int.class, new Class<?>[]{int.class}, "public");
+
+        SpeedsWrapper(Class<?> minParameter) {
+            super("TypeFixtures$Speeds", "public", "static");
+            min = new MethodWrapper<>(this, "getMinSpeed", int.class, new Class<?>[]{minParameter}, "public");
+        }
+    }
+
+    @Test
+    void methodOfAnotherWrapperIsNotTakenForAConvertedArray() {
+        SpeedsWrapper speeds = new SpeedsWrapper(int[].class);
+        assertThat(speeds.min.getOverallExistence()).isEqualTo(DEVIATES);
+        assertThat(speeds.max.getOverallExistence()).isEqualTo(MISSING);
+        assertThat(speeds.minOfInt.getActualName()).isEqualTo("getMinSpeed");
+        assertThat(speeds.maxOfInt.getActualName()).isEqualTo("getMinSpeed");
+        // the other wrapper cannot use the method: it is still found by its similar name
+        assertThat(new SpeedsWrapper(String.class).max.getActualName()).isEqualTo("getMinSpeed");
+    }
+
+    @Test
+    void nullInAConvertedArrayIsNoExceptionOfTheStudent() {
+        MethodWrapper<Object, Void> clear = boxed("clear", void.class, int[].class);
+        for (Class<? extends Throwable> expected : List.of(IllegalStateException.class, AssertionError.class)) {
+            assertThat(failure(() -> clear.invokeExpectingException(expected, null, (Object) new int[]{1, 2}))).isEqualTo("""
+                    Method:   clear(Integer[])
+                    Input:    [1, 2]
+                    Expected: %s is thrown
+                    Actual:   no exception was thrown""".formatted(expected.getSimpleName()));
+        }
+    }
+
+    @Test
+    void nullInAConvertedArrayAfterTheCallFailsReadably() {
+        int[] values = {1, 2};
+        assertThat(failure(() -> boxed("clear", void.class, int[].class).invoke((Object) values))).isEqualTo("""
+                Method:   clear(Integer[])
+                Input:    [1, 2]
+                Actual:   The value [null, null] of type Integer[] cannot be converted to the expected type int[].""");
+        // an exception of the student code is reported instead
+        assertThat(failure(() -> boxed("clearAndFail", void.class, int[].class).invoke((Object) values)))
+                .endsWith("Actual:   IllegalStateException: cleared");
+        assertThat(values).containsExactly(1, 2);
     }
 }

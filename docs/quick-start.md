@@ -231,7 +231,7 @@ With the solution above, all 6 tests pass. Every expected element ends up in one
 | State | Example | Structural test | Behavioural tests |
 |---|---|---|---|
 | `EXACT` ✅ | `price` | passes | run |
-| `DEVIATES` ⚠️ | `prize` for `price` (≤ 20 % of the name may differ), `float` for `double`, an extra `static` | fails | **still run** on `prize` |
+| `DEVIATES` ⚠️ | `prize` for `price` (≤ 20 % of the name may differ), `float` for `double`, `Object` for `String`, an extra `static` | fails | **still run** on `prize` |
 | `MISSING` ❌ | `strat()` for `start()` (a swap is 2 edits = 40 %) | fails | fail: "... is not implemented as expected" |
 
 Behavioural failures (a wrong result, an exception of the student's code) show the method, the input, the

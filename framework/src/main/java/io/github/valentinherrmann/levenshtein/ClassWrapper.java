@@ -635,7 +635,7 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
         Class<?>[] types = new Class<?>[0];
         if (constructorWrapper != null) {
             constructorWrapper.verifyExistence(true);
-            types = constructorWrapper.getActualParamTypes();
+            types = constructorWrapper.valueTypes();
         }
         Object[] args = Invocations.checkArguments(types, constructorArgs,
                 constructorWrapper != null ? constructorWrapper.actualToString() : name.expected + "()");
@@ -653,7 +653,10 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
         Failure call = Failure.ofConstructor(constructorWrapper != null ? constructorWrapper.signature()
                 : actualOrExpectedName() + "()").arguments(shown);
         try {
-            return Invocations.newInstance(dynamicSubclassConstructor(fullTypes), fullArgs);
+            Constructor<?> constructor = dynamicSubclassConstructor(fullTypes);
+            Object[] allArgs = fullArgs;
+            return Invocations.withArraysCopiedBack(constructorArgs, args,
+                    () -> Invocations.newInstance(constructor, allArgs));
         }
         catch (Throwable e) {
             if (Invocations.unwrap(e) instanceof AssertionError failure) {

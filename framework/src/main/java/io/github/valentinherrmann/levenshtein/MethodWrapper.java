@@ -262,7 +262,8 @@ public class MethodWrapper<T, R> extends Wrapper<T>
     /**
      * Finds the closest method (by Levenshtein distance, ties broken by name) with matching parameters.
      * Synthetic and bridge methods are ignored, as are methods that another wrapper of the same class
-     * expects exactly (so e.g. a missing {@code getMaxSpeed()} cannot take {@code getMinSpeed()}).
+     * expects exactly (so e.g. a missing {@code getMaxSpeed()} cannot take {@code getMinSpeed()}). With an array of
+     * the other element type or a more general parameter, a method is also ignored if another wrapper expects its name.
      */
     private void findClosestCandidate(Class<T> clazz) {
         Set<String> claimedByOthers = getParentClassWrapper().getMethodWrappers().stream()
@@ -280,8 +281,11 @@ public class MethodWrapper<T, R> extends Wrapper<T>
                 .filter(m -> !m.isSynthetic() && !m.isBridge())
                 .filter(m -> !claimedByOthers.contains(signatureKey(m)))
                 .filter(m -> parametersMatch(m.getParameterTypes()) != MISSING)
+                .filter(m -> parameterDeviation(m.getParameterTypes()) < BOXED_ARRAY_SCORE || !belongsToOther(m))
                 .filter(m -> isNameWithinDeviation(name.expected, m.getName(), LevenshteinSettings.getMethodNameDeviationThreshold()))
-                .min(Comparator.<Method>comparingInt(m -> levenshteinDistance(name.expected, m.getName()))
+                // an array of the other element type or a more general type is only used if nothing closer exists
+                .min(Comparator.<Method, Boolean>comparing(m -> parameterDeviation(m.getParameterTypes()) >= BOXED_ARRAY_SCORE)
+                        .thenComparingInt(m -> levenshteinDistance(name.expected, m.getName()))
                         .thenComparingInt(m -> parameterDeviation(m.getParameterTypes()))
                         .thenComparing(Method::getName))
                 .orElse(null);
@@ -304,50 +308,29 @@ public class MethodWrapper<T, R> extends Wrapper<T>
         }
     }
 
+    /**
+     * @return whether another wrapper expects a method of this name whose parameters match, and this one does not
+     */
+    private boolean belongsToOther(Method m) {
+        return !m.getName().equals(name.expected) && getParentClassWrapper().getMethodWrappers().stream()
+                .anyMatch(w -> w instanceof MethodWrapper<?, ?> other && m.getName().equals(other.name.expected)
+                        && Utils.parameterDeviation(other.getParamTypes(), m.getParameterTypes()) >= 0);
+    }
+
     private boolean hasUnresolvedParameter() {
         return Arrays.asList(paramTypes).contains(null);
     }
 
     /**
-     * @return EXACT for identical parameter types, DEVIATES if they only differ in primitive/wrapper types
-     *         (e.g. {@code int} vs. {@code Integer}), MISSING otherwise
+     * @return EXACT for identical parameter types, DEVIATES if each one matches or deviates (see
+     *         {@link Utils#typeDeviation}), MISSING otherwise
      */
     private WrapperProperty.Existence parametersMatch(Class<?>[] actualParams) {
         return parameterDeviation(actualParams) < 0 ? MISSING : parameterDeviation(actualParams) == 0 ? EXACT : DEVIATES;
     }
 
-    /**
-     * @return -1 if the parameters cannot match, otherwise a score where lower is closer: 0 for identical types,
-     *         1 per primitive/wrapper difference, 2 per numeric difference (e.g. {@code long} vs. {@code int}) and
-     *         {@value Utils#UNRESOLVED_PARAMETER_SCORE} per reference type in place of a missing student class
-     */
     private int parameterDeviation(Class<?>[] actualParams) {
-        if (actualParams.length != paramTypes.length) {
-            return -1;
-        }
-        int score = 0;
-        for (int i = 0; i < paramTypes.length; i++) {
-            if (paramTypes[i] == null) {
-                if (actualParams[i].isPrimitive()) {
-                    return -1;
-                }
-                score += Utils.UNRESOLVED_PARAMETER_SCORE;
-                continue;
-            }
-            if (actualParams[i].equals(paramTypes[i])) {
-                continue;
-            }
-            if (toWrapperType(actualParams[i]).equals(toWrapperType(paramTypes[i]))) {
-                score += 1;
-            }
-            else if (isNumericDeviation(paramTypes[i], actualParams[i])) {
-                score += 2;
-            }
-            else {
-                return -1;
-            }
-        }
-        return score;
+        return Utils.parameterDeviation(paramTypes, actualParams);
     }
 
     @Override
@@ -442,7 +425,7 @@ public class MethodWrapper<T, R> extends Wrapper<T>
         verifyExistence(true);
         Object[] args;
         try {
-            args = Invocations.checkArguments(method.getParameterTypes(), params, actualToString());
+            args = Invocations.checkArguments(valueTypes(paramTypes, method.getParameterTypes()), params, actualToString());
         }
         catch (AssertionError e) {
             throw Failure.inCall(e, callFailure(context, params));
@@ -450,7 +433,8 @@ public class MethodWrapper<T, R> extends Wrapper<T>
         Object[] shown = Invocations.snapshotArguments(args); // as passed, before the student code can change them
         Object val;
         try {
-            val = Invocations.invoke(method, resolveTarget(obj), args);
+            val = Invocations.withArraysCopiedBack(params, args,
+                    () -> Invocations.invoke(method, resolveTarget(obj), args));
         }
         catch (Throwable t) {
             if (Invocations.unwrap(t) instanceof AssertionError e) {
@@ -497,13 +481,13 @@ public class MethodWrapper<T, R> extends Wrapper<T>
      */
     public <X extends Throwable> X invokeExpectingException(Class<X> expected, Object obj, Object... params) {
         verifyExistence(true);
-        Object[] args = Invocations.checkArguments(method.getParameterTypes(), params, actualToString());
+        Object[] args = Invocations.checkArguments(valueTypes(paramTypes, method.getParameterTypes()), params, actualToString());
         Object[] shown = Invocations.snapshotArguments(args);
         Object target = resolveTarget(obj);
         Failure failure = Failure.of(this).arguments(shown)
                 .expectedText(Messages.FAILURE_EXPECTED_EXCEPTION.format(expected.getSimpleName()));
         try {
-            Invocations.invoke(method, target, args);
+            Invocations.expectingThrow(params, args, () -> Invocations.invoke(method, target, args));
             failure.actualText(Messages.NOTHING_THROWN.get());
         }
         catch (Throwable t) {

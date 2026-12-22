@@ -74,8 +74,11 @@ drummerWrapper.setGuitarist().invokeOnSpecificObject(drummer, guitarist);
   methods can be overridden, too: the subclass is defined in the student's own package and class loader.
 * The function gets the arguments in the parameter types the wrapper **expects**, e.g. an `Integer` for
   `int`, even if the student declared `long`. Its result is converted to the student's return type (numeric
-  types are converted, e.g. `args -> 7` for a `double` method). If the function throws, or returns `null`
-  for a primitive return type, the call fails like a call that throws.
+  types are converted, e.g. `args -> 7` for a `double` method). If the student's return type is more general
+  (`Object` for `double`), it is converted to the expected type, so the student's code gets `7.0`. Arrays of a
+  primitive type and its wrapper are converted in both directions; changes the function makes to such an array are
+  copied back into the student's array. If the function throws, or returns `null` for a primitive return type, the call fails like a call that
+  throws.
 * Methods without an override run the student's code, supervised by Ares. An abstract method
   without an override fails with "Method ... in class ... is abstract (it has no implementation)."
 * The functions are test code, so Ares does not restrict them. They are called from student code, though,

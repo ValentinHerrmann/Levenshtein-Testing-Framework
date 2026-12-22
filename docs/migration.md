@@ -13,9 +13,33 @@ If you start a new exam, you do not need this page: the other guides describe th
 
 ## Unreleased
 
-Changes since 2026.12.0. Existing tests need no change. Most entries only change student-facing texts; the first
-two can change results.
+Changes since 2026.12.0. Existing tests need no change, except tests about copies of arrays (see the first entry).
+Most entries only change student-facing texts; the first four can change results.
 
+* **More types deviate instead of being missing** (#53, #56): one rule holds for attributes, return types and
+  parameters, see [Types](matching.md#types). The structural tests of these elements still fail, but behavioural
+  tests now run on the student's element (before: "... is not implemented as expected"):
+  * a method or constructor with a more general parameter type (`Object` or `Player` for `Forward`, `Object` for
+    `double`);
+  * an attribute or return type that is more general than an expected primitive type (`Object`, `Number` or
+    `Comparable` for `double`);
+  * an array of the wrapper type for an array of the primitive type and vice versa (`Boolean[]` for `boolean[]`,
+    also nested), as attribute, return type or parameter. The arrays are converted, see
+    [Arrays of the wrapper type](matching.md#arrays-of-the-wrapper-type).
+
+  In all three cases the report of the element no longer has the line "type does not match: not used for further
+  testing", and a method or constructor that was reported as `MISSING` is a `DEVIATION`. A method or constructor
+  that was found before is still the one that is used: the new parameter types only count if there is no closer
+  candidate. A test that relied on such an element being `MISSING` now runs.
+  `Utils.safeCast` and `Utils.verifyType` follow the same rule. An argument or attribute value for a more general
+  type of the student has the expected type: `setValue(obj, 3)` for an expected `double` stores `3.0` in a
+  `Comparable` or `Object` attribute.
+
+  A converted array is a different object than the array of the test. A test that is about copies of arrays needs an
+  assertion of the actual type first, see [Arrays of the wrapper type](matching.md#arrays-of-the-wrapper-type).
+* **Inner classes with a parameter of a missing class** (#53): a constructor of an inner class (`static` left out)
+  is `MISSING` if one of its expected parameter types is a student class that does not exist, as for every other
+  class (before: `DEVIATES`).
 * **Exceptions from other threads** (#61): the framework looks into an `ExecutionException` or
   `CompletionException` that student code throws. See
   [Exceptions from other threads](writing-tests.md#exceptions-from-other-threads).

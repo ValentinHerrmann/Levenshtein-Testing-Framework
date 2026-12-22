@@ -160,7 +160,7 @@ Static members: pass `null` as the object, or use `invoke(...)` / `getValue()`.
 ### When the student's element is missing or throws
 
 * A `MISSING` element fails the call with "... is not implemented as expected. See structural Tests for details".
-  A `DEVIATES` element (typo, other numeric type, extra modifier, ...) is used as it is.
+  A `DEVIATES` element (typo, other numeric type, more general type, extra modifier, ...) is used as it is.
 * An exception thrown by student code fails the test with a [failure block](#reporting-failures): the method,
   the argument values and the exception's type and message as `Actual:`. No stack trace and no cause are
   attached. Errors of the virtual machine (`StackOverflowError`, `OutOfMemoryError`, ...) are mistakes of the
@@ -273,6 +273,11 @@ stage.constructor().invoke((Object) spotlights);
 
 A wrong number of arguments is reported as `IllegalArgumentException` (an error in the test) with this hint.
 
+If the student declared an array of the wrapper type (`Boolean[]` for `boolean[]`) or vice versa, the student's code
+gets a converted copy. After the call, changed elements are copied back into your array, so you can check a method
+that sorts its argument in place as usual. The two arrays are different objects; for tests about copies of arrays, see
+[Arrays of the wrapper type](matching.md#arrays-of-the-wrapper-type).
+
 ### Numbers
 
 Numbers are converted to the student's numeric type: arguments (`invoke(2.5)` for a student's `float`
@@ -281,8 +286,10 @@ parameter), `setValue` and results. A value that does not fit (`2.5` or `300` fo
 `getValue` and `setValue` the message names the attribute, the value and both types.
 `getValue(obj)` and `setValue(obj, value)` on an object of a class that does not extend the attribute's class
 (e.g. the student left out `extends`) fail with "Class C does not extend P, so it has no attribute a.".
-`Utils.safeCast(value, type)` converts numeric results in the same way (e.g. `int` → `double`) and fails with a
-readable message instead of producing a `ClassCastException` later.
+If the student's type is more general (`Object` for `double`), the value is passed in the expected type.
+`Utils.safeCast(value, type)` converts numeric results in the same way (e.g. `int` → `double`), and arrays of a
+primitive type and its wrapper (e.g. `Integer[]` → `int[]`). It fails with a readable message instead of producing
+a `ClassCastException` later.
 
 ## Getters and setters
 
@@ -312,6 +319,8 @@ void priceGettersSetters() {
   the generated values fit it (whole numbers for `int`), so the deviation only costs the structural point.
   Own sample values are used as they are: a value that does not fit (e.g. `2.5` for an `int`) fails its cases
   with a failure block of the setter or getter; the other values are still checked.
+* The same holds for an array of the wrapper type (`Boolean[]` for `boolean[]`) and a more general type (`Object`
+  for `double`): pass the sample values, and write the setter condition, for the expected type.
 * Values are compared by content (`Objects.deepEquals`, and the text of a `StringBuilder` or `StringBuffer`), so a
   getter or setter may store or return a copy of an array or a `StringBuilder`; failure messages show the elements
   (`[true, false]`) or the text. The student's code gets a copy of each `StringBuilder` or `StringBuffer`
@@ -321,7 +330,8 @@ void priceGettersSetters() {
   themselves, so for them the very same object is required.
   To require the very same object for all reference values, set
   `LevenshteinSettings.setGettersSettersRequireSameObject(true)` (see [Configuration](#configuration)). The
-  student's code then gets your `StringBuilder` samples themselves and may change their text.
+  student's code then gets your `StringBuilder` samples themselves and may change their text. An array that has to be
+  converted on its way (e.g. a `Boolean[]` attribute with a `boolean[]` getter) is never the same object.
 * **Setter condition** (`Predicate`, e.g. `v -> v != null`): values that satisfy it must be stored; for other
   values the setter must keep the old value or throw an exception. A condition that throws itself (e.g. a
   `NullPointerException` for `null`) marks the value invalid. Only setters are checked; more complex rules

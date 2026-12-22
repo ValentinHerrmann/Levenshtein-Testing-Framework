@@ -113,10 +113,11 @@ public final class Mock<T> {
      * Replaces a method: every call of it runs {@code function} instead of the student's code.
      * The function gets the arguments converted to the parameter types the wrapper expects (e.g. an {@code int}
      * as {@link Integer}, also if the student declared {@code long}). Its result is converted to the student's
-     * return type (numeric types are converted, e.g. an {@code Integer} for a {@code double} method) and ignored
-     * for {@code void} methods. If the function throws (or returns {@code null} for a primitive return type),
-     * the call fails like a call that throws. The function runs as test code: Ares does not restrict it, but it
-     * is called from student code, so keep it to plain computations.
+     * return type (numeric types are converted, e.g. an {@code Integer} for a {@code double} method), or to the
+     * expected return type if the student's is more general (e.g. {@code Object}), and ignored for {@code void}
+     * methods. If the function throws (or returns {@code null} for a primitive return type), the call fails like a
+     * call that throws. The function runs as test code: Ares does not restrict it, but it is called from student
+     * code, so keep it to plain computations.
      *
      * <p>A method that is missing fails with the usual message. A method that cannot be overridden
      * ({@code final}, {@code static}, {@code private}, or one of another class) fails with a readable message.</p>
@@ -330,8 +331,9 @@ public final class Mock<T> {
         return info.superCall().bindTo(self).invokeWithArguments(actualArgs);
     }
 
-    private Object apply(Replacement replacement, Method method, Object[] args) {
-        Object result = replacement.function().apply(convertArguments(args, replacement.wrapper().getParamTypes(), false));
+    private Object apply(Replacement replacement, Method method, Object[] args) throws Throwable {
+        Object[] converted = convertArguments(args, replacement.wrapper().getParamTypes(), false);
+        Object result = Invocations.withArraysCopiedBack(args, converted, () -> replacement.function().apply(converted));
         Class<?> returnType = method.getReturnType();
         if (returnType == void.class) {
             return null;
@@ -340,7 +342,8 @@ public final class Mock<T> {
             throw new IllegalStateException("The override of " + replacement.wrapper().actualToString()
                     + " returned null, but the method returns " + returnType.getSimpleName() + ".");
         }
-        return Utils.safeCast(result, returnType, true);
+        Class<?> expected = replacement.wrapper().getExpectedReturnType(); // not null: the method was found
+        return Utils.safeCast(result, Utils.valueType(expected, returnType), true);
     }
 
     /**
@@ -357,8 +360,7 @@ public final class Mock<T> {
             if (value == null) {
                 continue;
             }
-            if (lenient && !Utils.toWrapperType(expectedTypes[i]).isInstance(value)
-                    && Utils.convertNumber(value, expectedTypes[i]) == null) {
+            if (lenient && Utils.convertValue(value, expectedTypes[i]) == null) {
                 continue;
             }
             converted[i] = Utils.safeCast(value, expectedTypes[i], true);

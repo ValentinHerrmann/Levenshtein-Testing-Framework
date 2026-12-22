@@ -3,8 +3,6 @@ package io.github.valentinherrmann.levenshtein;
 
 import org.assertj.core.api.Assertions;
 
-import static io.github.valentinherrmann.levenshtein.Utils.toWrapperType;
-import static io.github.valentinherrmann.levenshtein.Utils.isNumericDeviation;
 import static io.github.valentinherrmann.levenshtein.WrapperProperty.Existence.*;
 
 import java.lang.reflect.Constructor;
@@ -107,7 +105,7 @@ public class ConstructorWrapper<T> extends Wrapper<T>
 
     /**
      * Looks up the declared constructor (any visibility). If no constructor with exactly the expected parameter
-     * types exists, a constructor whose parameters only differ in primitive/wrapper types counts as a deviation.
+     * types exists, the closest constructor whose parameter types deviate (see {@link Utils#typeDeviation}) is used.
      */
     @Override
     @SuppressWarnings("unchecked")
@@ -129,7 +127,8 @@ public class ConstructorWrapper<T> extends Wrapper<T>
                 try {
                     int bestScore = Integer.MAX_VALUE;
                     for (Constructor<?> candidate : clazz.getDeclaredConstructors()) {
-                        int score = candidate.isSynthetic() ? -1 : parameterDeviation(candidate.getParameterTypes());
+                        int score = candidate.isSynthetic() || takesOuterInsteadOfFirst(candidate) ? -1
+                                : parameterDeviation(candidate.getParameterTypes());
                         if (score >= 0 && score < bestScore) {
                             bestScore = score;
                             constructor = (Constructor<T>) candidate;
@@ -164,6 +163,15 @@ public class ConstructorWrapper<T> extends Wrapper<T>
     }
 
     /**
+     * @return whether the first parameter is the hidden outer instance although the test expects another type there
+     *         (which could be a subclass of the outer class)
+     */
+    private boolean takesOuterInsteadOfFirst(Constructor<?> candidate) {
+        return isInnerClass(candidate.getDeclaringClass()) && paramTypes.length > 0
+                && paramTypes[0] != candidate.getParameterTypes()[0];
+    }
+
+    /**
      * Looks for a constructor of an inner class that takes the outer instance and then the expected parameters,
      * e.g. if the test expects a {@code static} nested class but the student left out {@code static}. The class
      * wrapper reports the missing {@code static}; the constructor itself does not deviate because of it and is
@@ -183,7 +191,8 @@ public class ConstructorWrapper<T> extends Wrapper<T>
                 if (score >= 0 && score < bestScore) {
                     bestScore = score;
                     constructor = (Constructor<T>) candidate;
-                    params.existence = score == 0 ? EXACT : DEVIATES;
+                    // a parameter whose student class is missing cannot match
+                    params.existence = Arrays.asList(paramTypes).contains(null) ? MISSING : score == 0 ? EXACT : DEVIATES;
                 }
             }
         }
@@ -231,41 +240,16 @@ public class ConstructorWrapper<T> extends Wrapper<T>
         return all;
     }
 
-    /**
-     * @return -1 if the parameters cannot match, otherwise a score where lower is closer: 0 for identical types,
-     *         1 per primitive/wrapper difference, 2 per numeric difference (e.g. {@code long} vs. {@code int}) and
-     *         {@value Utils#UNRESOLVED_PARAMETER_SCORE} per reference type in place of a missing student class
-     */
     private int parameterDeviation(Class<?>[] actual) {
-        if (actual.length != paramTypes.length) {
-            return -1;
-        }
-        int score = 0;
-        for (int i = 0; i < actual.length; i++) {
-            if (paramTypes[i] == null) {
-                if (actual[i].isPrimitive()) {
-                    return -1;
-                }
-                score += Utils.UNRESOLVED_PARAMETER_SCORE;
-                continue;
-            }
-            if (actual[i].equals(paramTypes[i])) {
-                continue;
-            }
-            if (toWrapperType(actual[i]).equals(toWrapperType(paramTypes[i]))) {
-                score += 1;
-            }
-            else if (isNumericDeviation(paramTypes[i], actual[i])) {
-                score += 2;
-            }
-            else {
-                return -1;
-            }
-        }
-        return score;
+        return Utils.parameterDeviation(paramTypes, actual);
     }
 
-
+    /**
+     * @return the types the arguments of the test are converted to, see {@link Utils#valueType(Class, Class)}
+     */
+    Class<?>[] valueTypes() {
+        return Utils.valueTypes(paramTypes, visibleParamTypes());
+    }
 
     /**
      * Invokes the constructor with the specified arguments to create a new instance.
@@ -290,14 +274,15 @@ public class ConstructorWrapper<T> extends Wrapper<T>
         }
         Object[] checked;
         try {
-            checked = Invocations.checkArguments(visibleParamTypes(), args, actualToString());
+            checked = Invocations.checkArguments(valueTypes(), args, actualToString());
         }
         catch (AssertionError e) {
             throw Failure.inCall(e, Failure.of(this).arguments(args));
         }
         Object[] shown = Invocations.snapshotArguments(checked); // as passed, before the student code can change them
         try {
-            return (T) Invocations.newInstance(constructor, withOuterInstance(checked));
+            return (T) Invocations.withArraysCopiedBack(args, checked,
+                    () -> Invocations.newInstance(constructor, withOuterInstance(checked)));
         }
         catch (Throwable t) {
             if (Invocations.unwrap(t) instanceof AssertionError e) {
@@ -327,7 +312,7 @@ public class ConstructorWrapper<T> extends Wrapper<T>
      */
     public <X extends Throwable> X invokeExpectingException(Class<X> expected, Object... args) {
         verifyExistence(true);
-        Object[] checked = Invocations.checkArguments(visibleParamTypes(), args, actualToString());
+        Object[] checked = Invocations.checkArguments(valueTypes(), args, actualToString());
         Object[] shown = Invocations.snapshotArguments(checked);
         boolean dynamic = isParentAbstract();
         // abstract classes: the generated subclass calls the student's constructor, whose exception is not wrapped
@@ -344,7 +329,9 @@ public class ConstructorWrapper<T> extends Wrapper<T>
         Failure failure = Failure.of(this).arguments(shown)
                 .expectedText(Messages.FAILURE_EXPECTED_EXCEPTION.format(expected.getSimpleName()));
         try {
-            Invocations.newInstance(target, withOuterInstance(checked));
+            Constructor<?> called = target;
+            Invocations.expectingThrow(args, checked,
+                    () -> Invocations.newInstance(called, withOuterInstance(checked)));
             failure.actualText(Messages.NOTHING_THROWN.get());
         }
         catch (Throwable t) {
@@ -458,7 +445,8 @@ public class ConstructorWrapper<T> extends Wrapper<T>
     }
 
     /**
-     * Retrieves the parameter types of the constructor actually found (they may differ in primitive/wrapper types).
+     * Retrieves the parameter types of the constructor actually found (they may deviate from the expected ones,
+     * e.g. {@code Integer} for {@code int} or {@code Boolean[]} for {@code boolean[]}).
      *
      * @return the actual parameter types, or the expected ones if the constructor is missing
      */
