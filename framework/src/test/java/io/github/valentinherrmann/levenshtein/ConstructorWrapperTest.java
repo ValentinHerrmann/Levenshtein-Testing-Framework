@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.valentinherrmann.levenshtein.fixtures.TypeFixtures;
 import io.github.valentinherrmann.levenshtein.ClassWrapperTest.W;
 import io.github.valentinherrmann.levenshtein.fixtures.ClassFixtures;
 import io.github.valentinherrmann.levenshtein.fixtures.Fixtures;
@@ -241,6 +242,124 @@ class ConstructorWrapperTest {
             ConstructorWrapper<Object> c = new ConstructorWrapper<>(classFixture("Gear", "public static"), "");
             assertThat(c.expectedToString()).isEqualTo("ClassFixtures$Gear()");
             assertThat(c.actualToString()).isEqualTo("public ClassFixtures$Gear()");
+        }
+    }
+
+    /** #53 and #56: more general parameter types, arrays of the wrapper type. */
+    @Nested
+    class DeviatingTypes {
+
+        private static final TypeFixtures.Forward FORWARD = new TypeFixtures.Forward();
+
+        private final W<Object> overloads = new W<>("TypeFixtures$Overloads", "public static");
+
+        private String chosen(ConstructorWrapper<Object> c, Object... args) {
+            return ((TypeFixtures.Overloads) c.invoke(args)).chosen;
+        }
+
+        @Test
+        void moreGeneralParameterDeviatesAndIsUsed() {
+            W<Object> defender = new W<>("TypeFixtures$Defender", "public static");
+            ConstructorWrapper<Object> c = ctor(defender, "public", double.class, TypeFixtures.Forward.class);
+            assertThat(c.getOverallExistence()).isEqualTo(DEVIATES);
+            assertThat(c.toString())
+                    .contains("DEVIATION in TypeFixtures$Defender")
+                    .contains("(double, Forward)")
+                    .contains("(double, Object)")
+                    .doesNotContain("type does not match");
+            TypeFixtures.Defender d = (TypeFixtures.Defender) c.invoke(2.5, FORWARD);
+            assertThat(d.price).isEqualTo(2.5);
+            assertThat(d.rival).isSameAs(FORWARD);
+        }
+
+        @Test
+        void numberForAMoreGeneralParameterHasTheExpectedType() {
+            W<Object> defender = new W<>("TypeFixtures$Defender", "public static");
+            ConstructorWrapper<Object> c = ctor(defender, "public", double.class);
+            assertThat(((TypeFixtures.Defender) c.invoke(3)).price).isEqualTo(3.0); // (Double) Integer would fail
+            assertThatThrownBy(() -> c.invokeExpectingException(ClassCastException.class, 3)) // no exception
+                    .isInstanceOf(AssertionError.class).hasMessageContaining("no exception was thrown");
+        }
+
+        @Test
+        void closestConstructorWins() {
+            assertThat(chosen(ctor(overloads, "public", TypeFixtures.Forward.class), FORWARD)).isEqualTo("Player");
+            assertThat(chosen(ctor(overloads, "public", String.class), "x")).isEqualTo("Object");
+            // boxing before a more general type, also in sum; an array of the wrapper type before a more general type
+            assertThat(chosen(ctor(overloads, "public", TypeFixtures.Forward.class, int.class), FORWARD, 1)).isEqualTo("Forward, Integer");
+            assertThat(chosen(ctor(overloads, "public", int.class, boolean[].class), 1, new boolean[0])).isEqualTo("int, Boolean[]");
+        }
+
+        @Test
+        void narrowerParameterIsStillMissing() {
+            assertThat(ctor(overloads, "public", int.class, Object.class).getOverallExistence()).isEqualTo(MISSING);
+        }
+
+        @Test
+        void innerClassWithAMoreGeneralParameter() {
+            W<Object> captain = new W<>("TypeFixtures$Team$Captain", "public static");
+            ConstructorWrapper<Object> c = ctor(captain, "public", TypeFixtures.Forward.class);
+            assertThat(c.getOverallExistence()).isEqualTo(DEVIATES);
+            assertThat(((TypeFixtures.Team.Captain) c.invoke(FORWARD)).chosen).isEqualTo("Object");
+        }
+
+        @Test
+        void outerInstanceDoesNotStandForAnExpectedParameter() {
+            W<Object> coach = new W<>("TypeFixtures$Team$Coach", "public static");
+            assertThat(ctor(coach, "public", TypeFixtures.Team.YouthTeam.class).getOverallExistence()).isEqualTo(MISSING);
+            // expected as it is compiled
+            assertThat(ctor(coach, "public", TypeFixtures.Team.class).getOverallExistence()).isEqualTo(EXACT);
+            assertThat(ctor(coach, "public").getOverallExistence()).isEqualTo(EXACT);
+            assertThat(ctor(coach, "public", TypeFixtures.Team.class, int.class).getOverallExistence()).isEqualTo(DEVIATES);
+        }
+
+        @Test
+        void missingClassAsParameterOfAnInnerClassIsMissing() {
+            W<Object> captain = new W<>("TypeFixtures$Team$Captain", "public static");
+            ConstructorWrapper<Object> c = new ConstructorWrapper<>(captain,
+                    new Object[]{ClassWrapper.reference("Nothing", "nowhere")}, "public");
+            assertThat(c.getOverallExistence()).isEqualTo(MISSING);
+        }
+
+        @Test
+        void changesOfAConvertedArrayReachTheTest() {
+            ConstructorWrapper<Object> sorted = ctor(new W<>("TypeFixtures$Sorted", "public static"), "public", int[].class);
+            assertThat(sorted.getOverallExistence()).isEqualTo(DEVIATES);
+            int[] values = {3, 1, 2};
+            sorted.invoke((Object) values);
+            assertThat(values).containsExactly(1, 2, 3);
+            int[] again = {2, 1};
+            assertThatThrownBy(() -> sorted.invokeExpectingException(IllegalStateException.class, (Object) again))
+                    .hasMessageContaining("no exception was thrown");
+            assertThat(again).containsExactly(1, 2);
+            assertThat(sorted.invokeExpectingException(IllegalArgumentException.class, (Object) new int[0])).hasMessage("empty");
+
+            // a null in the array is no exception of the student
+            assertThatThrownBy(() -> sorted.invokeExpectingException(AssertionError.class, (Object) new int[]{1}))
+                    .hasMessageContaining("Input:       [1]").hasMessageEndingWith("no exception was thrown");
+            // for tests about copies of arrays: the type the student declared
+            assertThat(sorted.getActualParamTypes()).containsExactly(Integer[].class);
+
+            ConstructorWrapper<Object> inAbstractClass =
+                    ctor(new W<>("TypeFixtures$AbstractSorted", "public static abstract"), "protected", int[].class);
+            int[] third = {5, 4};
+            inAbstractClass.invoke((Object) third);
+            assertThat(third).containsExactly(4, 5);
+        }
+
+        @Test
+        void nullElementForAPrimitiveArrayFailsReadably() {
+            ConstructorWrapper<Object> c = ctor(overloads, "public", Integer.class, boolean[].class);
+            assertThat(c.getOverallExistence()).isEqualTo(DEVIATES);
+            W<Object> outcomes = new W<>("CallFixtures$Outcomes", "public static");
+            MethodWrapper<Object, Integer> count = new MethodWrapper<>(outcomes, "countOrMinusOne", int.class,
+                    new Class<?>[]{Integer[].class}, "public");
+            assertThatThrownBy(() -> count.invokeOnSpecificObject(outcomes.newObjWithoutConstructor(), (Object) new Integer[]{1, null}))
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessage("""
+                            Method:   countOrMinusOne(int[])
+                            Input:    [1, null]
+                            Actual:   Argument 1 ([1, null]) does not fit the parameter type int[] of public int countOrMinusOne(int[]).""");
         }
     }
 }

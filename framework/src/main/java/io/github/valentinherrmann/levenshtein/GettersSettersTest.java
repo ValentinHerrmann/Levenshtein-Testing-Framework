@@ -36,6 +36,13 @@ final class GettersSettersTest {
     private final Predicate<Object> setterCondition;
 
     /**
+     * The type in which values are compared: the expected type, or the student's type if attribute, getter and
+     * setter share one that only differs in boxing (e.g. {@code Boolean[]} for {@code boolean[]}). Then no array is
+     * copied on its way, so the same-object setting works.
+     */
+    private final Class<?> valueType;
+
+    /**
      * The values to set; {@code null} if none can be generated for the attribute's type (then only the
      * current value is compared with the getter).
      */
@@ -82,6 +89,10 @@ final class GettersSettersTest {
         this.setter = foundSetter;
         this.setterCondition = (Predicate<Object>) setterCondition;
 
+        List<Class<?>> types = studentTypes().distinct().toList();
+        this.valueType = types.size() == 1 && Utils.isSameBoxed(attribute.getExpectedType(), types.get(0))
+                ? types.get(0) : attribute.getExpectedType();
+
         List<Object> values = sampleValues != null ? new ArrayList<>(sampleValues) : generateFittingSamples();
         if (values == null && setter != null) {
             throw new IllegalArgumentException("testGettersSetters cannot generate sample values for the type "
@@ -95,6 +106,7 @@ final class GettersSettersTest {
             if (values.isEmpty()) {
                 throw new IllegalArgumentException("testGettersSetters needs at least one (usable) sample value");
             }
+            values.replaceAll(v -> arrayAs(v, valueType));
         }
         this.samples = values;
     }
@@ -176,6 +188,18 @@ final class GettersSettersTest {
         catch (AssertionError e) {
             return MISFIT;
         }
+    }
+
+    /**
+     * @return an array converted to the type; any other value, and an array that does not fit, unchanged
+     */
+    private static Object arrayAs(Object value, Class<?> type) {
+        Object converted = isArray(value) ? convert(value, type) : value;
+        return converted == MISFIT ? value : converted;
+    }
+
+    private static boolean isArray(Object value) {
+        return value != null && value.getClass().isArray();
     }
 
     /**
@@ -278,10 +302,10 @@ final class GettersSettersTest {
                 record(misfit);
                 continue;
             }
-            Object old = normalize(attribute.getValue(obj));
+            Object old = normalize(attribute.getValueAs(obj, valueType));
             Object before = textOf(old);
             Throwable thrown = callSetter(obj, copyOfText(value));
-            Object after = normalize(attribute.getValue(obj));
+            Object after = normalize(attribute.getValueAs(obj, valueType));
             // the attribute itself: another StringBuilder with the old text was stored by the setter, not rejected
             boolean unchanged = isUnchanged(after, old, before) && Objects.deepEquals(after, old);
             record(checkSet(scenario, value, before, thrown, after, unchanged));
@@ -293,12 +317,13 @@ final class GettersSettersTest {
         String scenario = scenario(Messages.GETTERS_SETTERS_ATTRIBUTE_TO_GETTER);
         if (samples == null || attribute.isFinal()) {
             // no values can be set: compare the current value only
-            record(checkReturned(scenario, copyOfText(normalize(attribute.getValue(obj))), callGetter(obj)));
+            record(checkReturned(scenario, copyOfText(normalize(attribute.getValueAs(obj, valueType))), callGetter(obj)));
             return;
         }
         for (Object value : samples) {
-            Class<?> fieldType = attribute.actualFieldType();
-            if (value instanceof Number && convert(value, fieldType) == MISFIT) {
+            attribute.verifyExistence(true);
+            Class<?> fieldType = Utils.valueType(attribute.getExpectedType(), attribute.actualFieldType());
+            if ((value instanceof Number || isArray(value)) && convert(value, fieldType) == MISFIT) {
                 // the sample does not fit the student's attribute: this case fails, the others still run
                 record(Failure.of(getter).scenario(scenario).input(attribute.getExpectedName() + " = " + show(value))
                         .actualText(Messages.ATTRIBUTE_VALUE_DOES_NOT_FIT.format(attribute.getExpectedName(),
@@ -387,8 +412,7 @@ final class GettersSettersTest {
      *         for an {@code int}), or {@code null} if it fits
      */
     private Failure setterMisfit(String scenario, Object value) {
-        setter.verifyExistence(true);
-        Class<?> paramType = setter.getActualParamTypes()[0];
+        Class<?> paramType = setterValueType();
         if (convert(value, paramType) != MISFIT) {
             return null;
         }
@@ -398,11 +422,18 @@ final class GettersSettersTest {
     }
 
     /**
+     * @return the type the values for the setter are converted to, see {@link Utils#valueType(Class, Class)}
+     */
+    private Class<?> setterValueType() {
+        setter.verifyExistence(true);
+        return Utils.valueType(setter.getParamTypes()[0], setter.getActualParamTypes()[0]);
+    }
+
+    /**
      * Calls the setter; an exception of the student code is returned instead of thrown.
      */
     private Throwable callSetter(Object obj, Object value) {
-        setter.verifyExistence(true);
-        Class<?> paramType = setter.getActualParamTypes()[0];
+        Class<?> paramType = setterValueType();
         Object argument = value == null ? null : safeCast(value, paramType, true); // a misfit fails the test
         try {
             setter.invokeRaw(obj, argument);
@@ -452,7 +483,7 @@ final class GettersSettersTest {
             return true;
         }
         try {
-            return setterCondition.test(value);
+            return setterCondition.test(arrayAs(value, attribute.getExpectedType())); // it is written for that type
         }
         catch (ClassCastException e) {
             throw new IllegalArgumentException("testGettersSetters: the setter condition cannot handle the sample value "
@@ -464,10 +495,11 @@ final class GettersSettersTest {
     }
 
     /**
-     * Converts a value to the attribute's expected type, so e.g. {@code int} and {@code double} values compare equal.
+     * Converts a value to the {@link #valueType} (usually the expected type), so e.g. {@code int} and {@code double}
+     * values compare equal.
      */
     private Object normalize(Object value) {
-        return value == null ? null : safeCast(value, attribute.getExpectedType(), true);
+        return value == null ? null : safeCast(value, valueType, true);
     }
 
     /**

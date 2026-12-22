@@ -4,6 +4,9 @@ import static io.github.valentinherrmann.levenshtein.WrapperProperty.Existence.*
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.lang.reflect.Array;
+import java.util.HashSet;
+import java.util.Set;
 
 import org.assertj.core.api.Assertions;
 
@@ -17,6 +20,15 @@ public final class Utils
      * constructor is searched: higher than every other deviation, so exact and primitive/wrapper matches win.
      */
     static final int UNRESOLVED_PARAMETER_SCORE = 3;
+
+    /**
+     * Score of an array whose elements are primitive instead of the wrapper type or vice versa. From here on a
+     * parameter only matches if no closer method or constructor exists: more than any sum of the scores above.
+     */
+    static final int BOXED_ARRAY_SCORE = 1_000;
+
+    /** Score of a more general type, multiplied by {@link #typesUpTo(Class, Class)}. */
+    static final int SUPERTYPE_SCORE = 100_000;
 
     /**
      * Calculates the Levenshtein distance between two strings.
@@ -91,8 +103,10 @@ public final class Utils
      * {@code char} counts as numeric type). A numeric conversion must not change the value beyond rounding:
      * an integral type ({@code int}, {@code long}, {@code short}, {@code byte}, {@code char}) only takes a whole
      * number within its range (2.5 or 300 do not fit into a {@code byte}, 65 becomes {@code 'A'}); a {@code float}
-     * takes every {@code double} that does not overflow it.
-     * Fails with a readable assertion message if neither is possible.
+     * takes every {@code double} that does not overflow it. An array of a primitive type is copied into an array of
+     * the wrapper type and vice versa (e.g. {@code Boolean[]} to {@code boolean[]}, also nested); a {@code null}
+     * element has no primitive value.
+     * Fails with a readable assertion message if no conversion is possible.
      *
      * @param val the value to convert (must not be null)
      * @param castTo the expected type
@@ -117,16 +131,51 @@ public final class Utils
             }
             return null;
         }
-        if (castTo == null || castTo == void.class || toWrapperType(castTo).isInstance(val)) {
-            return val;
-        }
-        Object converted = convertNumber(val, castTo);
+        Object converted = convertValue(val, castTo);
         if (converted != null) {
             return converted;
         }
         // describeValueExactly: toString() of the value is student code (it may throw or be very long)
         return Assertions.fail(Messages.CAST_FAILED.format(Invocations.describeValueExactly(val),
                 val.getClass().getSimpleName(), castTo.getSimpleName()));
+    }
+
+    /**
+     * The conversion of {@link #safeCast(Object, Class)} without a failure.
+     *
+     * @param val the value (not {@code null})
+     * @param castTo the target type
+     * @return the value itself if it is an instance, the converted number or array, or {@code null} if the value
+     *         does not fit
+     */
+    static Object convertValue(Object val, Class<?> castTo) {
+        if (castTo == null || castTo == void.class || toWrapperType(castTo).isInstance(val)) {
+            return val;
+        }
+        return val.getClass().isArray() ? convertArray(val, castTo) : convertNumber(val, castTo);
+    }
+
+    /**
+     * Copies an array of a wrapper type into one of the primitive type or vice versa, also a nested one.
+     *
+     * @return the new array, or {@code null} if the types differ in more than that or a {@code null} element has
+     *         no primitive value
+     */
+    private static Object convertArray(Object array, Class<?> castTo) {
+        if (!isSameBoxed(array.getClass(), castTo)) {
+            return null;
+        }
+        Class<?> component = castTo.getComponentType();
+        Object result = Array.newInstance(component, Array.getLength(array));
+        for (int i = 0; i < Array.getLength(array); i++) {
+            Object element = Array.get(array, i);
+            Object converted = element == null ? null : convertValue(element, component);
+            if (converted == null && (element != null || component.isPrimitive())) {
+                return null;
+            }
+            Array.set(result, i, converted);
+        }
+        return result;
     }
 
     /**
@@ -224,8 +273,9 @@ public final class Utils
 
     /**
      * Verifies that the actual type matches or is compatible with the expected type.
-     * Checks for exact match, primitive/wrapper equivalence (e.g. {@code int} vs. {@code Integer}),
-     * assignability, or numeric type containment (e.g. long can contain int).
+     * The same type is {@code EXACT}. A primitive type and its wrapper, two numeric types, arrays of a primitive type
+     * and its wrapper (e.g. {@code int[]} vs. {@code Integer[]}), and a more general type (e.g. {@code Object} for
+     * {@code String} or {@code double}) are {@code DEVIATES}; anything else is {@code MISSING}.
      * Updates the type property existence state accordingly.
      *
      * @param typeWrapperProperty the wrapper property containing the expected type
@@ -237,21 +287,118 @@ public final class Utils
         if (expected == null || actualType == null) {
             typeWrapperProperty.existence = MISSING;
         }
-        else if (expected.equals(actualType)) {
-            typeWrapperProperty.existence = EXACT;
-        }
-        else if (toWrapperType(expected).equals(toWrapperType(actualType))) {
-            typeWrapperProperty.existence = DEVIATES;
-        }
-        else if (actualType.isAssignableFrom(expected)) {
-            typeWrapperProperty.existence = DEVIATES;
-        }
-        else if (isNumericDeviation(expected, actualType)) {
-            typeWrapperProperty.existence = DEVIATES;
-        }
         else {
-            typeWrapperProperty.existence = MISSING;
+            int deviation = typeDeviation(expected, actualType);
+            typeWrapperProperty.existence = deviation < 0 ? MISSING : deviation == 0 ? EXACT : DEVIATES;
         }
+    }
+
+    /**
+     * How far the student's type is from the expected one. Used for attributes, return types and parameters.
+     *
+     * @param expected the expected type
+     * @param actual the student's type
+     * @return -1 if the types do not match, otherwise a score where lower is closer: 0 for the same type, 1 for a
+     *         primitive type and its wrapper, 2 for two numeric types, {@value #BOXED_ARRAY_SCORE} for arrays of a
+     *         primitive type and its wrapper, a multiple of {@value #SUPERTYPE_SCORE} for a more general type
+     */
+    static int typeDeviation(Class<?> expected, Class<?> actual) {
+        if (expected.equals(actual)) {
+            return 0;
+        }
+        if (toWrapperType(expected).equals(toWrapperType(actual))) {
+            return 1;
+        }
+        if (isNumericDeviation(expected, actual)) {
+            return 2;
+        }
+        if (isSameBoxed(expected, actual)) {
+            return BOXED_ARRAY_SCORE;
+        }
+        return isMoreGeneral(expected, actual) ? SUPERTYPE_SCORE * typesUpTo(expected, actual) : -1;
+    }
+
+    /**
+     * Compares the parameters of a student's method or constructor with the expected ones.
+     *
+     * @param expected the expected parameter types; a missing student class is {@code null}
+     * @param actual the student's parameter types
+     * @return -1 if the parameters cannot match, otherwise the sum of the scores of {@link #typeDeviation}, with
+     *         {@value #UNRESOLVED_PARAMETER_SCORE} per reference type in place of a missing student class
+     */
+    static int parameterDeviation(Class<?>[] expected, Class<?>[] actual) {
+        if (actual.length != expected.length) {
+            return -1;
+        }
+        int score = 0;
+        for (int i = 0; i < expected.length; i++) {
+            int deviation = expected[i] != null ? typeDeviation(expected[i], actual[i])
+                    : actual[i].isPrimitive() ? -1 : UNRESOLVED_PARAMETER_SCORE;
+            if (deviation < 0) {
+                return -1;
+            }
+            score += deviation;
+        }
+        return score;
+    }
+
+    /**
+     * @return whether two types are the same if a primitive type and its wrapper count as one, also as elements of
+     *         (nested) arrays, e.g. {@code boolean[]} and {@code Boolean[]}
+     */
+    static boolean isSameBoxed(Class<?> expected, Class<?> actual) {
+        if (expected.isArray() && actual.isArray()) {
+            return isSameBoxed(expected.getComponentType(), actual.getComponentType());
+        }
+        return toWrapperType(expected).equals(toWrapperType(actual));
+    }
+
+    /**
+     * @return whether the student's type is a superclass or interface of the expected type (for a primitive type: of
+     *         its wrapper), so it takes every expected value
+     */
+    static boolean isMoreGeneral(Class<?> expected, Class<?> actual) {
+        Class<?> boxed = expected == void.class ? expected : toWrapperType(expected);
+        return !actual.equals(boxed) && actual.isAssignableFrom(boxed);
+    }
+
+    /**
+     * @return the number of supertypes of the expected type (including itself) that are not more general than the
+     *         student's type: lower for {@code Player} than for {@code Object} if {@code Forward} is expected
+     */
+    private static int typesUpTo(Class<?> expected, Class<?> actual) {
+        Set<Class<?>> supertypes = new HashSet<>(Set.of(Object.class));
+        addSupertypes(toWrapperType(expected), supertypes);
+        return (int) supertypes.stream().filter(actual::isAssignableFrom).count();
+    }
+
+    private static void addSupertypes(Class<?> type, Set<Class<?>> supertypes) {
+        for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+            supertypes.add(c);
+            for (Class<?> i : c.getInterfaces()) {
+                addSupertypes(i, supertypes);
+            }
+        }
+    }
+
+    /**
+     * The type a value of the test is converted to before the student's code gets it: the student's type, or the
+     * expected type if the student's type is more general. E.g. {@code 5} becomes {@code 5.0} for an
+     * {@code Object} where {@code double} is expected, as it would for a {@code double}.
+     */
+    static Class<?> valueType(Class<?> expected, Class<?> actual) {
+        return isMoreGeneral(expected, actual) ? expected : actual;
+    }
+
+    /**
+     * @return the {@link #valueType(Class, Class)} of each parameter
+     */
+    static Class<?>[] valueTypes(Class<?>[] expected, Class<?>[] actual) {
+        Class<?>[] types = new Class<?>[actual.length];
+        for (int i = 0; i < types.length; i++) {
+            types[i] = valueType(expected[i], actual[i]);
+        }
+        return types;
     }
 
     /**

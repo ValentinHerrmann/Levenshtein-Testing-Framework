@@ -1,7 +1,9 @@
 package io.github.valentinherrmann.levenshtein;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.valentinherrmann.levenshtein.fixtures.TypeFixtures;
 import io.github.valentinherrmann.levenshtein.fixtures.CallFixtures;
 import io.github.valentinherrmann.levenshtein.fixtures.Fixtures;
 
@@ -258,5 +260,54 @@ class MockTest {
     void newObjOverridingDoesNotNeedAMock() {
         Object obj = secretive.newObjOverriding(Map.of(describe, args -> "mocked"));
         assertThat(describe.invokeOnSpecificObject(obj)).isEqualTo("mocked");
+    }
+
+    @Test
+    void overrideAndCallsConvertArraysOfTheWrapperType() { // #56
+        W<Object> boxed = new W<>("TypeFixtures$BoxedArrays", PKG, "public", "static");
+        MethodWrapper<Object, Void> reverse =
+                new MethodWrapper<>(boxed, "reverse", void.class, new Class<?>[]{int[].class}, "public");
+        MethodWrapper<Object, Integer> reversedFirst =
+                new MethodWrapper<>(boxed, "reversedFirst", int.class, new Class<?>[]{int[].class}, "public");
+        MethodWrapper<Object, boolean[]> flags = new MethodWrapper<>(boxed, "getFlags", boolean[].class, "public");
+        Mock<Object> mock = boxed.mock()
+                .override(reverse, args -> {
+                    ((int[]) args[0])[0] = 9; // the change reaches the array of the student's code
+                    return null;
+                })
+                .returning(flags, new boolean[]{true});
+        assertThat(reversedFirst.invokeOnSpecificObject(mock.obj(), (Object) new int[]{1, 2})).isEqualTo(9);
+        assertThat(mock.calls(reverse)).hasSize(1);
+        assertThat(mock.calls(reverse).get(0)[0]).isEqualTo(new int[]{1, 2});
+        assertThat(((TypeFixtures.BoxedArrays) mock.obj()).getFlags()).containsExactly(true);
+
+        // an array with null has no int[]: the function cannot get it, but the recorded call shows it as passed
+        LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+        assertThatThrownBy(() -> ((TypeFixtures.BoxedArrays) mock.obj()).reverse(new Integer[]{null, 1}))
+                .hasMessageContaining("The value [null, 1] of type Integer[] cannot be converted to the expected type int[].");
+        Mock<Object> recording = boxed.mock();
+        ((TypeFixtures.BoxedArrays) recording.obj()).reverse(new Integer[]{null, 1});
+        assertThat(recording.calls(reverse).get(0)[0]).isEqualTo(new Integer[]{null, 1});
+    }
+
+    @Test
+    void resultForAMoreGeneralReturnTypeHasTheExpectedType() {
+        W<Object> defender = new W<>("TypeFixtures$Defender", PKG, "public", "static");
+        MethodWrapper<Object, Double> price = new MethodWrapper<>(defender, "getPrice", double.class, "public");
+        MethodWrapper<Object, Double> doublePrice = new MethodWrapper<>(defender, "doublePrice", double.class, "public");
+        Mock<Object> mock = defender.mock().returning(price, 7);
+        assertThat(doublePrice.invokeOnSpecificObject(mock.obj())).isEqualTo(14.0);
+    }
+
+    @Test
+    void overrideOfAMethodWithAMoreGeneralParameter() { // #53
+        W<Object> overloads = new W<>("TypeFixtures$Overloads", PKG, "public", "static");
+        MethodWrapper<Object, String> select =
+                new MethodWrapper<>(overloads, "select", String.class, new Class<?>[]{TypeFixtures.Forward.class}, "public");
+        Mock<Object> mock = overloads.mock().override(select, args -> args[0].getClass().getSimpleName());
+        TypeFixtures.Overloads obj = (TypeFixtures.Overloads) mock.obj();
+        assertThat(obj.select(new TypeFixtures.Forward())).isEqualTo("Forward");
+        assertThat(obj.select((Object) "x")).isEqualTo("Object"); // the other overload runs
+        mock.assertCalled(select, 1);
     }
 }

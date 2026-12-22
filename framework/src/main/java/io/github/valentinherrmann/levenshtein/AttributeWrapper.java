@@ -168,6 +168,13 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
      */
     @SuppressWarnings("unchecked")
     public V getValue(Object obj) { // usually obj is type T, but could be a subclass
+        return (V) getValueAs(obj, getExpectedType());
+    }
+
+    /**
+     * Like {@link #getValue(Object)}, but converts the value to another type than the expected one.
+     */
+    Object getValueAs(Object obj, Class<?> valueType) {
         verifyExistence(true);
 
         Object target = resolveTarget(obj);
@@ -183,11 +190,11 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
             val = getValueViaGetter(target, e);
         }
         try {
-            return (V) safeCast(val, type.expected, true);
+            return safeCast(val, valueType, true);
         } catch (AssertionError e) {
             // describeValueExactly: toString() of the value is student code (it may throw or be very long)
             return fail(Messages.ATTRIBUTE_VALUE_CAST_FAILED.format(name.expected, getParentClassWrapper().name.expected,
-                    Invocations.describeValueExactly(val), val.getClass().getSimpleName(), type.expected.getSimpleName()));
+                    Invocations.describeValueExactly(val), val.getClass().getSimpleName(), valueType.getSimpleName()));
         }
     }
 
@@ -280,8 +287,9 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
      * Sets the value of this attribute on a specific object instance.
      * If obj is null, creates or uses a default instance from the parent class.
      * Fails if the attribute is declared final.
-     * A number is converted to the type of the student's field (e.g. a {@code double} value into a {@code float}
-     * field); a narrowing conversion may lose precision.
+     * A number is converted to the type of the student's field (e.g. a {@code double} value for a {@code float} field),
+     * and an array of a primitive type to one of its wrapper type or vice versa. If the student's type is more
+     * general (e.g. {@code Object}), they are converted to the expected type. A value that does not fit fails.
      * Uses {@link Assertions#fail(String)} to report access failures.
      *
      * @param obj the object instance to set the value on (null for static fields or default instance)
@@ -296,14 +304,16 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
         }
 
         Object target = resolveTarget(obj);
+        Class<?> valueType = valueType(type.expected, field.getType());
         Object converted;
         try {
-            // numeric values are converted to the student's type (also primitives: reflection only widens)
-            converted = value == null || !(value instanceof Number) ? value : safeCast(value, field.getType());
+            // numbers and arrays are converted to the student's type (also primitives: reflection only widens)
+            converted = value instanceof Number || (value != null && value.getClass().isArray())
+                    ? safeCast(value, valueType) : value;
         }
         catch (AssertionError e) {
             fail(Messages.ATTRIBUTE_VALUE_DOES_NOT_FIT.format(name.expected, getParentClassWrapper().name.expected,
-                    Invocations.describeValueExactly(value), field.getType().getSimpleName()));
+                    Invocations.describeValueExactly(value), valueType.getSimpleName()));
             return;
         }
         try {

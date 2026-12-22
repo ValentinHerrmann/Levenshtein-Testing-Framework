@@ -367,20 +367,20 @@ final class Invocations {
     static Object[] copyArrays(Object[] args) {
         Object[] copy = args.clone();
         for (int i = 0; i < copy.length; i++) {
-            copy[i] = copyArray(copy[i], 1);
+            copy[i] = copyArray(copy[i], MAX_DEPTH);
         }
         return copy;
     }
 
-    private static Object copyArray(Object value, int depth) {
+    private static Object copyArray(Object value, int levels) {
         if (value == null || !value.getClass().isArray()) {
             return value;
         }
         if (value instanceof Object[] objects) {
             Object[] copy = objects.clone();
-            if (depth < MAX_DEPTH) {
+            if (levels > 1) {
                 for (int i = 0; i < copy.length; i++) {
-                    copy[i] = copyArray(copy[i], depth + 1);
+                    copy[i] = copyArray(copy[i], levels - 1);
                 }
             }
             return copy;
@@ -398,7 +398,8 @@ final class Invocations {
      * passed to an {@code Object...} parameter into several arguments ({@code (Object) array} prevents that).
      * A number (or character) for a parameter of another numeric type, e.g. {@code 2.5} for the student's
      * {@code float}, is converted as in {@link Utils#safeCast(Object, Class)}; a value that does not fit fails
-     * the test with a readable message.
+     * the test with a readable message. An array passed for several parameters of the same type is converted once, so
+     * the student's code gets the same array for all of them.
      *
      * @param parameterTypes the parameter types of the student's constructor or method
      * @param args the arguments as passed to the {@code Object...} parameter (may be {@code null})
@@ -408,7 +409,8 @@ final class Invocations {
      * @throws IllegalArgumentException if the arguments cannot fit the parameters
      */
     static Object[] checkArguments(Class<?>[] parameterTypes, Object[] args, String signature) {
-        Object[] actual = normalizeNull(parameterTypes, args).clone();
+        Object[] passed = normalizeNull(parameterTypes, args);
+        Object[] actual = passed.clone();
         if (actual.length != parameterTypes.length) {
             throw new IllegalArgumentException(signature + " expects " + parameterTypes.length + " argument(s), but "
                     + actual.length + " were passed: (" + describeArguments(actual) + ")." + arrayHint(parameterTypes));
@@ -424,9 +426,10 @@ final class Invocations {
                         + " as argument " + (i + 1) + ", but got " + describeValue(arg) + " ("
                         + arg.getClass().getSimpleName() + ")." + arrayHint(parameterTypes));
             }
-            if (Utils.isNumericOrChar(type) && !Utils.toWrapperType(type).isInstance(arg)
-                    && (arg instanceof Number || arg instanceof Character)) {
-                Object converted = Utils.convertNumber(arg, type);
+            boolean number = Utils.isNumericOrChar(type) && (arg instanceof Number || arg instanceof Character);
+            if (number || Utils.isSameBoxed(type, arg.getClass())) {
+                int same = sameArgumentBefore(i, passed, parameterTypes);
+                Object converted = same >= 0 ? actual[same] : Utils.convertValue(arg, type);
                 if (converted == null) {
                     Assertions.fail(Messages.ARGUMENT_DOES_NOT_FIT.format(i + 1, describeValueExactly(arg),
                             type.getSimpleName(), signature));
@@ -435,6 +438,94 @@ final class Invocations {
             }
         }
         return actual;
+    }
+
+    /**
+     * @return the index of an earlier parameter of the same type that gets the same object, or -1
+     */
+    private static int sameArgumentBefore(int index, Object[] passed, Class<?>[] parameterTypes) {
+        for (int i = 0; i < index; i++) {
+            if (passed[i] == passed[index] && parameterTypes[i] == parameterTypes[index]) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Runs a call and then writes changes of a converted array argument back into the array the test passed, also
+     * if the call throws: the test sees what the student's code did to its array. Fails if the call returned
+     * normally and the changed array does not fit.
+     *
+     * @param passed the arguments as passed by the test
+     * @param args the arguments of the call, see {@link #checkArguments}
+     * @param call the call
+     * @return the result of the call
+     */
+    static <R> R withArraysCopiedBack(Object[] passed, Object[] args, Failure.ThrowingSupplier<R> call) throws Throwable {
+        Object[] before = copyConvertedArrays(passed, args);
+        R result;
+        try {
+            result = call.get();
+        }
+        catch (Throwable t) {
+            copyFittingArraysBack(passed, args, before);
+            throw t;
+        }
+        copyArraysBack(passed, args, before);
+        return result;
+    }
+
+    /**
+     * Like {@link #withArraysCopiedBack}, but for a call that should throw: a changed array that does not fit is
+     * ignored, because only the outcome of the call is reported.
+     */
+    static void expectingThrow(Object[] passed, Object[] args, Failure.ThrowingRunnable call) throws Throwable {
+        Object[] before = copyConvertedArrays(passed, args);
+        try {
+            call.run();
+        }
+        finally {
+            copyFittingArraysBack(passed, args, before);
+        }
+    }
+
+    /**
+     * @return a copy of each converted array before the call; {@code null} for every other argument, so that a call
+     *         with a large array of the right type stays fast
+     */
+    private static Object[] copyConvertedArrays(Object[] passed, Object[] args) {
+        Object[] before = new Object[args.length];
+        for (int i = 0; i < args.length; i++) {
+            before[i] = args[i] == null || args[i] == passed[i] ? null : copyArray(args[i], Integer.MAX_VALUE);
+        }
+        return before;
+    }
+
+    private static void copyFittingArraysBack(Object[] passed, Object[] args, Object[] before) {
+        try {
+            copyArraysBack(passed, args, before);
+        }
+        catch (AssertionError misfit) {
+            // the outcome of the call is reported
+        }
+    }
+
+    /**
+     * Only copies the elements the call changed: if the test passed one array for two parameters of different types,
+     * the changes made through one of them are not overwritten by the old values of the other.
+     */
+    private static void copyArraysBack(Object[] passed, Object[] args, Object[] before) {
+        for (int i = 0; i < args.length; i++) {
+            if (args[i] != null && args[i].getClass().isArray() && args[i] != passed[i]) {
+                Object converted = Utils.safeCast(args[i], passed[i].getClass());
+                for (int j = 0; j < Array.getLength(converted); j++) {
+                    if (!Objects.deepEquals(Array.get(args[i], j), Array.get(before[i], j))) {
+                        Array.set(passed[i], j, Array.get(converted, j));
+                    }
+                }
+            }
+        }
     }
 
     /**

@@ -6,7 +6,8 @@ How a wrapper finds the student's element and grades it as `EXACT`, `DEVIATES` o
 
 * A name matches if at most **20 %** (default) of the longer name differs (Levenshtein distance). The closest
   name wins.
-* `int`/`Integer` and two numeric types (`int`/`long`/`double`, ...) **deviate**; other types do not match.
+* `int`/`Integer`, two numeric types (`int`/`long`/`double`, ...), arrays of a primitive type and its wrapper
+  (`int[]`/`Integer[]`) and a more general type (`Object` for `String`) **deviate**; other types do not match.
 * Methods are found by name **and** parameters; return type and modifiers are only graded afterwards.
 * Every missing or unexpected modifier **deviates**; a `?` suffix makes a modifier optional.
 * Every part is `EXACT`, `DEVIATES` or `MISSING`; the **worst** part is the verdict.
@@ -49,7 +50,7 @@ return-type problem. It is not reported as a missing method.
 An element whose type does not match stays `MISSING`: behavioural tests cannot use it. Its structural
 report still shows it as a `DEVIATION` with the student's signature and the line "type does not match: not
 used for further testing", so the student sees what to change. This covers an attribute with another type
-(e.g. `ArrayList<String>` for `String[]`, `Boolean[]` for `boolean[]`), a method with another return type,
+(e.g. `ArrayList<String>` for `String[]`, `long[]` for `int[]`), a method with another return type,
 and, if nothing else qualifies, the closest method by name with other parameter types or a constructor with
 as many parameters but other types. Elements that are not found at all are still reported as `MISSING`.
 
@@ -83,24 +84,66 @@ distance * 100 / max(expected.length(), actual.length())  <=  threshold
 
 ## Types
 
-Types are graded for attributes (their type) and methods (their return type), in this order, first hit wins:
+One rule holds for the types of attributes, the return types of methods and the parameter types of methods and
+constructors, in this order, first hit wins:
 
 | Expected → actual | Verdict | Example |
 |---|---|---|
 | the same type | `EXACT` | `double` → `double` |
 | primitive ⇄ its wrapper | `DEVIATES` | `int` → `Integer`, `Integer` → `int` |
-| the actual type is a supertype of the expected one | `DEVIATES` | `String` → `Object` |
 | another numeric type, wider or narrower | `DEVIATES` | `int` → `long`, `long` → `int`, `double` → `int` |
-| anything else | `MISSING` | `String` → `int`, `boolean` → `int` |
+| array of a primitive type ⇄ array of its wrapper, also nested | `DEVIATES` | `boolean[]` → `Boolean[]`, `Integer[][]` → `int[][]` |
+| a more general type: a superclass or interface of the expected type (for a primitive type: of its wrapper) | `DEVIATES` | `String` → `Object`, `double` → `Object`, `int` → `Number` |
+| anything else, also a more specific type | `MISSING` | `String` → `int`, `boolean` → `int`, `int[]` → `long[]`, `Player` → `Forward` |
 
 Numeric types (`byte`, `short`, `char`, `int`, `long`, `float`, `double` and their wrappers) deviate in
-both directions; `boolean` never mixes with them. Parameter types of methods and constructors follow the
-[parameter rule](#how-the-candidate-is-chosen). Behavioural tests convert values to the student's type:
-`setValue` writes `2.5` into a `float` field, `invoke(2.5)` passes `2.5f` to a `float` parameter, and
-`testGettersSetters` generates values that fit it. A value that does not fit fails with a readable
-message instead of being changed: an integral type (`int`, `long`, `short`, `byte`, `char`) only takes a whole
-number within its range (`2.5` → `int` and `200` → `byte` fail, `65` → `char` is `'A'`), and a `float` takes every
-`double` that does not overflow it.
+both directions; `boolean` never mixes with them. A varargs parameter is an array: `int...` is the same type as
+`int[]`. For parameters, the types also decide which method or constructor is used, see
+[How the candidate is chosen](#how-the-candidate-is-chosen).
+
+### How values are converted
+
+Behavioural tests convert values to the student's type: `setValue` writes `2.5` into a `float` field,
+`invoke(2.5)` passes `2.5f` to a `float` parameter, and `testGettersSetters` generates values that fit it. A value
+that does not fit fails with a readable message instead of being changed: an integral type (`int`, `long`, `short`,
+`byte`, `char`) only takes a whole number within its range (`2.5` → `int` and `200` → `byte` fail, `65` → `char` is
+`'A'`), and a `float` takes every `double` that does not overflow it.
+
+If the student's type is **more general**, a value gets the expected type instead: `invoke(5)` for an expected
+`double` passes `5.0` to an `Object` parameter, as it would to a `double` parameter. Results and attribute values
+are converted to the expected type; a value of another type (e.g. a `String` in an `Object` attribute where a
+`double` is expected) fails with a readable message.
+
+### Arrays of the wrapper type
+
+If the student uses `Boolean[]` where `boolean[]` is expected, or the other way round, every array is copied into
+an array of the other type, also a nested one:
+
+* Arguments and `setValue` pass a copy in the student's type; results and `getValue` return a copy in the expected
+  type. `null` instead of an array stays `null`.
+* After a call, also one that throws, the elements that the call changed are copied back into the array of the test.
+  So a test sees that a method sorts its argument in place, or that it changes an array it should not change.
+* One array passed for several parameters of the same type stays one array. If the types differ (`Integer[]` and
+  `int[]`), the student's code gets different arrays, and the changes of all of them are copied back.
+* A `null` element has no primitive value. It fails with a readable message, e.g. "Argument 1 ([1, null]) does
+  not fit the parameter type int[] of ...".
+
+After the call, a converted array and the array of the test are different objects: a later change of one is not
+visible in the other. The same holds for the inner arrays of a nested array that the call changed. A test that is
+about copies of arrays therefore first asserts the actual type:
+
+```java
+assertThat(stage.constructor().getActualParamTypes()[0]).isEqualTo(boolean[].class);
+```
+
+`getActualParamTypes()` exists for constructors and methods. The actual return type of a getter is available by
+reflection (the test method declares `throws NoSuchMethodException`):
+
+```java
+stage.getSpotlights().verifyExistence(true); // a missing getter fails with the usual message
+Method getter = stage.getClazz().getDeclaredMethod(stage.getSpotlights().getActualName());
+assertThat(getter.getReturnType()).isEqualTo(boolean[].class);
+```
 
 ## Modifiers
 
@@ -199,7 +242,8 @@ created.
 |---|---|---|
 | `private double price` | `private double prize` | `DEVIATES` (name) |
 | `private long count` | `private int count` | `DEVIATES` (numeric) |
-| `private String label` | `private Object label` | `DEVIATES` (supertype) |
+| `private String label` | `private Object label` | `DEVIATES` (more general) |
+| `private boolean[] flags` | `private Boolean[] flags` | `DEVIATES` (array of the wrapper type) |
 | `private int count` | `private boolean count` | `MISSING` (type) |
 
 ## Methods
@@ -224,19 +268,27 @@ A **candidate** is a method declared in the class that
 - is not synthetic or a bridge method,
 - is not [claimed](#claiming) by another `MethodWrapper` of the class,
 - has a name within the method threshold,
-- has matching parameters: the same number, in the same order, each one equal, a primitive/wrapper pair
-  or two numeric types:
+- has matching parameters: the same number, in the same order, and each type equal or deviating by the
+  [type rule](#types):
 
 | Expected | Student | Parameters |
 |---|---|---|
 | `(int)` | `(int)` | `EXACT` |
 | `(int)` | `(Integer)` | `DEVIATES` |
 | `(int)` | `(long)` | `DEVIATES` |
+| `(int[])` | `(Integer[])` | `DEVIATES` |
+| `(Forward)` | `(Object)` | `DEVIATES` (more general) |
+| `(Player)` | `(Forward)` | not a candidate (more specific) |
 | `(int, String)` | `(String, int)` | not a candidate (swapped) |
 | `(int, int)` | `(int, int, int)` or `(int)` | not a candidate (count) |
 
 The **closest** candidate wins: smallest name distance, then closest parameters (identical, then
 primitive/wrapper, then numeric), then alphabetical name.
+
+A candidate with an array of the other element type or a more general parameter is only used if there is no other
+one: for an expected `transfer(Forward)`, the misspelt `transfr(Forward)` wins over `transfer(Object)`. Among such
+candidates the same order applies; an array of the other element type is closer than a more general type, and the
+least general type is the closest (`Player` before `Object` for `Forward`, if `Forward extends Player`).
 
 ### Overloads
 
@@ -271,6 +323,10 @@ getMinSpeed  ->  EXACT
 getMaxSpeed  ->  MISSING  (getMinSpeed is only 18.2 % away,
                            but it belongs to the other wrapper)
 ```
+
+A method with an array of the other element type or a more general parameter is also not offered to a wrapper if
+another wrapper expects its name and its parameters match there: with wrappers for `getMinSpeed(int[])` and
+`getMaxSpeed(int[])`, a student's `getMinSpeed(Integer[])` is only found by the first one.
 
 Attribute wrappers claim by name in the same way.
 
@@ -311,8 +367,8 @@ A constructor has no name, so only its **parameter types** identify it. There is
 
 1. **Exact:** the declared constructor with exactly these parameter types (any visibility).
 2. **Otherwise** the closest non-synthetic constructor whose parameters match by the
-   [method parameter rule](#how-the-candidate-is-chosen) (identical, then primitive/wrapper, then
-   numeric): `DEVIATES`.
+   [type rule](#types) (identical, then primitive/wrapper, then numeric, then an array of the other element
+   type, then the least general type; the first declared one if several are equally close): `DEVIATES`.
 3. **Otherwise** `MISSING`.
 4. The modifiers of the found constructor are graded (a `protected` constructor where `public` was expected is
    `DEVIATES`).
@@ -400,11 +456,13 @@ If a wrapper reports `MISSING` although the student "obviously" has the element:
 1. **Name.** Compute `distance * 100 / maxLength` and compare it with the threshold. Remember that a swap of
    two letters is two edits.
 2. **Parameters (methods and constructors).** Same number of parameters? Same order? A `String` where you
-   expect an `int` makes it a different method (`long` for `int` only deviates).
+   expect an `int` makes it a different method; `long` or `Object` for `int` and `Integer[]` for `int[]` only
+   deviate. A more specific type (`Forward` for `Player`) does not match.
 3. **Claiming.** Does another wrapper of the same class expect this exact signature (or, for attributes,
    this exact name)? Then it is not available to this wrapper.
 4. **Declared in this class?** An inherited method belongs to the wrapper of the class that declares it.
 5. **Modifiers.** Modifiers never make an element `MISSING` (unless `UnexpectedModifiers.IGNORE` is set: then
    a missing `static` does).
-6. **Type.** Numeric types deviate into each other; `boolean`, `String` and other unrelated types are
+6. **Type.** Numeric types deviate into each other, and so do a more general type and an array of the wrapper
+   type; `boolean`, `String`, arrays of another number type (`long[]` for `int[]`) and other unrelated types are
    `MISSING`.

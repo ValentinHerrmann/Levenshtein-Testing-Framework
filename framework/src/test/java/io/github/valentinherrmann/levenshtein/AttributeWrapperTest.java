@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.valentinherrmann.levenshtein.fixtures.TypeFixtures;
 import io.github.valentinherrmann.levenshtein.fixtures.BaseFixtures;
 
 import org.junit.jupiter.api.AfterEach;
@@ -360,6 +361,68 @@ class AttributeWrapperTest {
                     .isInstanceOf(AssertionError.class)
                     .hasMessageContaining("Could not access value of attribute 'eetop' in Thread")
                     .hasMessageContaining("InaccessibleObjectException");
+        }
+    }
+
+    /** #56: arrays of the wrapper type; #53: more general types. */
+    @Nested
+    class DeviatingTypes {
+
+        private final TestClassWrapper<Object> boxed = new TestClassWrapper<>("TypeFixtures$BoxedArrays", TestClassWrapper.PKG, "public", "static");
+
+        @Test
+        void arrayOfTheWrapperTypeIsConverted() {
+            LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+            AttributeWrapper<Object, boolean[]> flags = attribute(boxed, "flags", boolean[].class, "private");
+            assertThat(flags.getOverallExistence()).isEqualTo(DEVIATES);
+            assertThat(flags.toString()).contains("private boolean[] flags").contains("private Boolean[] flags")
+                    .doesNotContain("type does not match");
+            TypeFixtures.BoxedArrays obj = new TypeFixtures.BoxedArrays();
+            flags.setValue(obj, new boolean[]{true, false});
+            assertThat(obj.getFlags()).containsExactly(true, false);
+            assertThat(flags.getValue(obj)).containsExactly(true, false);
+            flags.setValue(obj, null);
+            assertThat(flags.getValue(obj)).isNull();
+
+            AttributeWrapper<Object, boolean[][]> grid = attribute(boxed, "grid", boolean[][].class, "private");
+            grid.setValue(obj, new boolean[][]{{true}, {}});
+            assertThat(grid.getValue(obj)).isDeepEqualTo(new boolean[][]{{true}, {}});
+        }
+
+        @Test
+        void nullElementsFailReadably() {
+            LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+            TypeFixtures.BoxedArrays obj = new TypeFixtures.BoxedArrays();
+            assertThatThrownBy(() -> attribute(boxed, "numbers", int[].class, "private").getValue(obj))
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessage("The value [1, null] (type Integer[]) of attribute numbers in TypeFixtures$BoxedArrays cannot be converted to the expected type int[].");
+            TestClassWrapper<Object> primitive = new TestClassWrapper<>("TypeFixtures$PrimitiveArrays", TestClassWrapper.PKG, "public", "static");
+            AttributeWrapper<Object, Boolean[]> flags = attribute(primitive, "flags", Boolean[].class, "private");
+            assertThat(flags.getValue()).containsExactly(true);
+            assertThatThrownBy(() -> flags.setValue(new Boolean[]{true, null}))
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessage("The value [true, null] does not fit the type boolean[] of attribute flags in TypeFixtures$PrimitiveArrays.");
+        }
+
+        @Test
+        void arrayOfAnotherNumericTypeStaysMissing() {
+            AttributeWrapper<Object, int[]> wide = attribute(boxed, "wide", int[].class, "private");
+            assertThat(wide.getOverallExistence()).isEqualTo(MISSING);
+        }
+
+        @Test
+        void numberForAMoreGeneralAttributeHasTheExpectedType() {
+            TestClassWrapper<Object> general = new TestClassWrapper<>("TypeFixtures$GeneralPrice", TestClassWrapper.PKG, "public", "static");
+            AttributeWrapper<Object, Double> price = attribute(general, "price", double.class, "private");
+            assertThat(price.getOverallExistence()).isEqualTo(DEVIATES);
+            TypeFixtures.GeneralPrice obj = new TypeFixtures.GeneralPrice();
+            price.setValue(obj, 3);
+            assertThat(obj.getPrice()).isEqualTo(3.0);
+            assertThat(price.getValue(obj)).isEqualTo(3.0);
+            LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+            AttributeWrapper<Object, Integer> whole = attribute(general, "price", int.class, "private");
+            assertThatThrownBy(() -> whole.setValue(obj, 2.5)).isInstanceOf(AssertionError.class)
+                    .hasMessage("The value 2.5 does not fit the type int of attribute price in TypeFixtures$GeneralPrice.");
         }
     }
 }
