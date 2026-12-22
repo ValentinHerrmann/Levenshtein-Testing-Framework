@@ -30,6 +30,8 @@ Expect:	public void start()
 * **One failure format**: every failure in student code, and your own checks via `Failure`, shows Method,
   Scenario, Input, Expected and Actual, without stack traces; `Failure.forEachCase` reports one of many cases and
   prefers a `StackOverflowError` or `OutOfMemoryError` (`Failure.isResourceError`)
+* **Partial points**: `Failure.caseGroupTestFactory` creates one test per group of cases, each with its own weight on
+  Artemis, and `GradingOverview` writes a table of tests and points for the problem statement
 * **Getter/setter tests in one line**: `testGettersSetters` generates values, checks setter conditions and
   compares arrays and `StringBuilder` texts by content
 * **Independent tests**: objects without running a student constructor, test-owned method overrides and call
@@ -72,7 +74,7 @@ your exam repository, write your first wrapper and test, and read the results.
 | Guide | What's inside |
 |---|---|
 | [Quick Start](quick-start.md) | From zero to a running test in four steps |
-| [Writing Tests](writing-tests.md) | Wrapper cheat sheet, structural and behavioural tests, getters and setters, failure format, configuration, annotations |
+| [Writing Tests](writing-tests.md) | Wrapper cheat sheet, structural and behavioural tests, getters and setters, failure format, partial points, grading overview, configuration, annotations |
 | [Independent Tests and Mocks](independent-tests.md) | Objects without constructor, method overrides and call checks, so one mistake fails one test |
 | [Ares 2 Setup in Detail](ares-setup.md) | Dependencies, build wiring, reserved-package guard, security policy, Ares 2 pitfalls |
 | [How Matching Works](matching.md) | How the student's elements are found and graded as `EXACT`, `DEVIATES` or `MISSING`; types and modifiers |

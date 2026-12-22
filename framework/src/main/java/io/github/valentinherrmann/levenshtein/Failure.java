@@ -1,13 +1,18 @@
 package io.github.valentinherrmann.levenshtein;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
+import org.junit.jupiter.api.DynamicTest;
 import org.opentest4j.AssertionFailedError;
 
 /**
@@ -50,6 +55,13 @@ public final class Failure {
      * of throwable as an unexpected error with its class name in front of the message.
      */
     private static final Map<AssertionError, Failure> BLOCKS = Collections.synchronizedMap(new WeakHashMap<>());
+
+    /**
+     * The test source of the {@link DynamicTest}s of {@link #caseGroupTestFactory(String, Consumer, CaseGroup[])}.
+     * Without one, JUnit uses the factory method as their source, and Surefire then reports them by position
+     * ({@code chooseProp()[1]}) instead of by name, so Artemis would mix up the groups when one is added.
+     */
+    private static final URI CASE_GROUP_SOURCE = URI.create("levenshtein:case-group");
 
     private final String member;
     /** The label of the member line: {@link Messages#FAILURE_METHOD} or {@link Messages#FAILURE_CONSTRUCTOR}. */
@@ -342,6 +354,103 @@ public final class Failure {
             return;
         }
         throw withCases(shown, failed, total);
+    }
+
+    /**
+     * Creates one {@link DynamicTest} per case group, so that Artemis weights every group on its own and a student
+     * whose code is right for some groups gets the points of those groups. Each test runs
+     * {@link #forEachCase(Iterable, Consumer)} on the cases of its group:
+     * <pre>{@code
+     * @TestFactory
+     * List<DynamicTest> chooseProp() {
+     *     return Failure.caseGroupTestFactory("testChooseProp", key -> { ... },
+     *             Failure.caseGroup("knownKeys", List.of("a", "b", "c", "d")),
+     *             Failure.caseGroup("unknownKeys", List.of("x", "")));
+     * }
+     * }</pre>
+     * The tests are named {@code name[group]}, e.g. {@code testChooseProp[knownKeys]}, in the order of the groups.
+     *
+     * <p>The cases are read and the body runs only inside the tests, so under the supervision and the timeout of
+     * Ares. Each test first resets the state like {@link StaticStateReset} does before a test method, so one group
+     * cannot influence the next: prepare objects in the body, because JUnit runs {@code @BeforeEach} methods only
+     * once for all groups.</p>
+     *
+     * @param name the common part of the test names, normally the name of the tested method with the prefix
+     *             {@code test}; it must be unique in the exercise, because Artemis scores a result with two
+     *             tests of the same name with 0
+     * @param body the check of one case; it fails with an {@link AssertionError}, e.g. from {@link #error()}
+     * @param groups the case groups, see {@link #caseGroup(String, Iterable)}
+     * @param <C> the common type of the cases
+     * @return one test per group, ready to be returned by a {@code @TestFactory} method
+     * @throws IllegalArgumentException if the name is blank, there are no groups or two groups have the same name
+     *                                  (ignoring case, as Artemis does)
+     */
+    @SafeVarargs
+    public static <C> List<DynamicTest> caseGroupTestFactory(String name, Consumer<? super C> body,
+                                                             CaseGroup<? extends C>... groups) {
+        requireNotBlank(name, "The name of the test factory");
+        Objects.requireNonNull(body, "body");
+        if (groups.length == 0) {
+            throw new IllegalArgumentException("Test factory " + name + " has no case groups");
+        }
+        List<DynamicTest> tests = new ArrayList<>();
+        Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER); // Artemis ignores the case as well
+        for (CaseGroup<? extends C> group : groups) {
+            String testName = name + "[" + group.name() + "]";
+            if (!names.add(testName)) {
+                throw new IllegalArgumentException("Duplicate case group: " + testName);
+            }
+            tests.add(DynamicTest.dynamicTest(testName, CASE_GROUP_SOURCE, () -> runGroup(testName, group, body)));
+        }
+        return List.copyOf(tests);
+    }
+
+    /**
+     * Names the cases that one test of {@link #caseGroupTestFactory(String, Consumer, CaseGroup[])} checks.
+     *
+     * @param name the name of the group as it appears in the test name
+     * @param cases the cases
+     * @param <C> the type of a case
+     * @return the case group
+     * @throws IllegalArgumentException if the name is blank
+     */
+    public static <C> CaseGroup<C> caseGroup(String name, Iterable<C> cases) {
+        return new CaseGroup<>(name, cases);
+    }
+
+    /**
+     * Cases that are graded together by one test, see {@link #caseGroup(String, Iterable)}.
+     *
+     * @param name the name of the group as it appears in the test name
+     * @param cases the cases, read when the test of the group runs
+     * @param <C> the type of a case
+     */
+    public record CaseGroup<C>(String name, Iterable<C> cases) {
+        /**
+         * @throws IllegalArgumentException if the name is blank
+         */
+        public CaseGroup {
+            requireNotBlank(name, "The name of a case group");
+            Objects.requireNonNull(cases, "cases");
+        }
+    }
+
+    private static <C> void runGroup(String testName, CaseGroup<? extends C> group, Consumer<? super C> body) {
+        StaticStateReset.resetAll();
+        AtomicBoolean empty = new AtomicBoolean(true);
+        forEachCase(group.cases(), c -> {
+            empty.set(false);
+            body.accept(c);
+        });
+        if (empty.get()) {
+            throw new IllegalArgumentException("Case group " + testName + " has no cases, so it would always pass");
+        }
+    }
+
+    private static void requireNotBlank(String text, String what) {
+        if (text == null || text.isBlank()) {
+            throw new IllegalArgumentException(what + " must not be blank");
+        }
     }
 
     /**

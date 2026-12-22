@@ -3,6 +3,7 @@ package io.github.valentinherrmann.example.tests;
 import static io.github.valentinherrmann.levenshtein.Utils.safeCast;
 import static io.github.valentinherrmann.example.tests.TestManager.*;
 
+import io.github.valentinherrmann.levenshtein.Failure;
 import org.assertj.core.api.Assertions;
 
 /**
@@ -61,7 +62,7 @@ import org.assertj.core.api.Assertions;
  * <h4>Method Overriding & Overloading (3 tests)</h4>
  * <ul>
  *   <li>{@link #testCalculateCost()} - Implements abstract method from AbstractVehicle</li>
- *   <li>{@link #testCalculateCostWithYears()} - <b>Method overloading</b> demonstration</li>
+ *   <li>{@link #testCalculateCostWithYears(int)} - <b>Method overloading</b> demonstration</li>
  *   <li>{@link #testGetInfo()} - <b>Method overriding</b> (overrides concrete method)</li>
  * </ul>
  *
@@ -342,7 +343,8 @@ public class TestImpl {
     }
     
     /**
-     * Tests calculateCost(int years) - demonstrates method overloading.
+     * Tests one case of calculateCost(int years) - demonstrates method overloading.
+     * {@link TestManager#testImplCalculateCostWithYears()} runs it for every case of its case groups.
      *
      * <p><b>OOP Concept:</b> Method Overloading</p>
      * <p>Same name, different parameters:</p>
@@ -352,21 +354,22 @@ public class TestImpl {
      * </ul>
      *
      * <p><b>Expected:</b> price × 0.1 × years (30000 × 0.1 × 5 = 15000)</p>
+     *
+     * @param years the number of years
      */
-    public static void testCalculateCostWithYears() {
+    public static void testCalculateCostWithYears(int years) {
         Object obj = carImpl().getObj(true);
-        Object cost = carImpl().calculateCostYears().invokeOnSpecificObject(obj, 5);
-        Assertions.assertThat(cost)
-            .withFailMessage("Method %s with years parameter should return a valid cost value.",
-                           carImpl().calculateCostYears().getExpectedName())
-            .isNotNull();
-        
-        // Cost should be 10% of price * years (35000 * 0.1 * 5 = 17500)
-        Assertions.assertThat((double)cost)
-            .withFailMessage("Cost for 5 years should be correct.")
-            .isEqualTo(15000.0, Assertions.within(0.001));
+        double cost = (double)safeCast(carImpl().calculateCostYears().invokeOnSpecificObject(obj, years), double.class);
+
+        // Cost should be 10% of price * years (30000 * 0.1 = 3000 per year)
+        double expected = 3000.0 * years;
+        if (Math.abs(cost - expected) > 0.001) {
+            throw Failure.of(carImpl().calculateCostYears()).arguments(years)
+                    .expected(expected).actual(cost)
+                    .error();
+        }
     }
-    
+
     /**
      * Tests getInfo() - demonstrates method overriding.
      *

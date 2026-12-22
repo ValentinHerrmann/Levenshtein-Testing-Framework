@@ -55,7 +55,7 @@ https://valentinherrmann.github.io/Levenshtein-Testing-Framework/api/.
 "Getting started" = [
   { "index.md" = "Overview, key features and the list of guides" },
   { "quick-start.md" = "From zero to a running test in four steps" },
-  { "writing-tests.md" = "Wrapper reference, structural and behavioural tests, getters and setters, failure format, configuration, annotations" },
+  { "writing-tests.md" = "Wrapper reference, structural and behavioural tests, getters and setters, failure format, partial points, grading overview, configuration, annotations" },
   { "independent-tests.md" = "Objects without constructor, method overrides and mocks" },
   { "ares-setup.md" = "Ares 2 dependencies, build wiring, reserved-package guard and security policy" },
 ]

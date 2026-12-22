@@ -27,6 +27,7 @@ Expect:	public void start()
 ✅ **Structural verification** of modifiers, types, constructors, superclasses and interfaces; missing and unexpected modifiers are reported  
 ✅ **Behavioural testing** through wrappers that call the student's (possibly misspelled) members  
 ✅ **One failure format**: every failure in student code (also your own checks via `Failure`) shows Method, Scenario, Input, Expected and Actual, without stack traces; `Failure.forEachCase` reports one of many cases and prefers a `StackOverflowError` or `OutOfMemoryError` (`Failure.isResourceError`)  
+✅ **Partial points**: `Failure.caseGroupTestFactory` creates one test per group of cases, each with its own weight on Artemis, and `GradingOverview` writes a table of tests and points for the problem statement  
 ✅ **Getter/setter tests in one line** with generated values and setter conditions  
 ✅ **Independent tests**: objects without running a student constructor, test-owned method overrides and call checks (`mock()`)  
 ✅ **Student classes as member types**, found with the same tolerance  
@@ -56,7 +57,7 @@ The sources are the Markdown files in [`docs/`](docs).
 | Guide | What's inside |
 |---|---|
 | [Quick Start](https://levenshtein.valentin-herrmann.com/quick-start/) | From zero to a running test in four steps |
-| [Writing Tests](https://levenshtein.valentin-herrmann.com/writing-tests/) | Wrapper cheat sheet, structural and behavioural tests, getters and setters, failure format, configuration |
+| [Writing Tests](https://levenshtein.valentin-herrmann.com/writing-tests/) | Wrapper cheat sheet, structural and behavioural tests, getters and setters, failure format, partial points, grading overview, configuration |
 | [Independent Tests and Mocks](https://levenshtein.valentin-herrmann.com/independent-tests/) | Objects without constructor, method overrides and call checks |
 | [Ares 2 Setup in Detail](https://levenshtein.valentin-herrmann.com/ares-setup/) | Dependencies, build wiring, reserved-package guard, security policy, Ares 2 pitfalls |
 | [How Matching Works](https://levenshtein.valentin-herrmann.com/matching/) | How the student's elements are found and graded as `EXACT`, `DEVIATES` or `MISSING` |

@@ -33,7 +33,7 @@ flowchart TB
         MW["AttributeWrapper<br/>MethodWrapper<br/>ConstructorWrapper"]
         W["Wrapper&lt;T&gt;"]
         WP["WrapperProperty&lt;T&gt;"]
-        U["Failure · Mock<br/>LevenshteinSettings · Messages · Utils"]
+        U["Failure · Mock · GradingOverview<br/>LevenshteinSettings · Messages · Utils"]
         CW --> W
         MW --> W
         W --> WP
@@ -96,7 +96,8 @@ supervision (`@LevenshteinTest` + `@Policy`).
 | `GenericClassWrapper<T>` | Wraps a class that is already loaded; used for the student's *actual* superclass and interfaces, not for expected classes |
 | `WrapperProperty<T>` | Expected vs. actual value of one part plus its `Existence` |
 | `StructuralLevenshtein` | JUnit `DynamicTest` factory for the structural tests (`DetailLevel`) |
-| `Failure` | The structured failure block (`Method:`, `Scenario:`, `Input:`, `Expected:`, `Actual:`), also for your own checks; runs many cases (`forEachCase`) and detects stack overflow and out of memory errors (`isResourceError`) |
+| `Failure` | The structured failure block (`Method:`, `Scenario:`, `Input:`, `Expected:`, `Actual:`), also for your own checks; runs many cases (`forEachCase`, or one test per case group with `caseGroupTestFactory`) and detects stack overflow and out of memory errors (`isResourceError`) |
+| `GradingOverview` | Developer tool: Markdown table of tasks, tests and points for the problem statement |
 | `Mock<T>` | Test-owned overrides and call records on an object of a student class |
 | `LevenshteinTest` / `HiddenLevenshteinTest` | Composed annotations: `@Public`/`@Hidden` + `@StrictTimeout(5)` + `@MirrorOutput` + `@ExtendWith(StaticStateReset.class)` |
 | `StaticStateReset` | JUnit extension that, before each test, forgets the default instances and resets unexpectedly `static` attributes |
@@ -251,6 +252,25 @@ classDiagram
         +call(ThrowingSupplier code)$ R
         +isResourceError(Throwable t)$ boolean
         +forEachCase(Iterable cases, Consumer body)$
+        +caseGroupTestFactory(String name, Consumer body, CaseGroup... groups)$ List~DynamicTest~
+        +caseGroup(String name, Iterable cases)$ CaseGroup
+    }
+    class CaseGroup~C~ {
+        <<record>>
+        +name() String
+        +cases() Iterable~C~
+    }
+    class GradingOverview {
+        <<final>>
+        +test(String task, String test, double points)$ Row
+        +hiddenTests(String task, double points)$ Row
+        +markdown(Row... rows)$ String
+    }
+    class Row {
+        <<record>>
+        +task() String
+        +test() String
+        +points() double
     }
     class Mock~T~ {
         <<final>>
@@ -295,6 +315,9 @@ classDiagram
     ClassWrapper ..> Mock : creates
     Mock --> MethodWrapper : overrides, records calls
     Failure ..> MethodWrapper : Method line
+    Failure ..> CaseGroup : one test per group
+    GradingOverview ..> Row
+    GradingOverview ..> LevenshteinSettings : language
     Failure ..> LevenshteinSettings : language, decimals
     LevenshteinSettings ..> Language
     LevenshteinSettings ..> UnexpectedModifiers

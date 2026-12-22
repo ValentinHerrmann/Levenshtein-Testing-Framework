@@ -74,6 +74,12 @@ two can change results.
 * **Exception messages**: the module and class loader part of a JVM message (`(A and B are in unnamed module
   of loader 'app')`) is left out; a failure of the framework raised inside student code is shown without the
   `AssertionError:` prefix.
+* **New: partial points** (#57): `Failure.caseGroupTestFactory` creates one test per case group. To split an
+  existing test that uses `Failure.forEachCase`, turn it into a `@TestFactory` and name the groups; the new tests
+  need weights in Artemis, and the old test disappears. See
+  [Partial points with case groups](writing-tests.md#partial-points-with-case-groups).
+* **New: grading overview** (#57): `GradingOverview.markdown` writes a table of tasks, tests and points for the
+  problem statement. See [Grading overview for students](writing-tests.md#grading-overview-for-students).
 
 ## Upgrading to 2026.11.1
 
