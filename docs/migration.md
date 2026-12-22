@@ -13,7 +13,30 @@ If you start a new exam, you do not need this page: the other guides describe th
 
 ## Unreleased
 
-Changes since 2026.12.0. Existing tests need no change; only student-facing texts change.
+Changes since 2026.12.0. Existing tests need no change. Most entries only change student-facing texts; the first
+two can change results.
+
+* **Exceptions from other threads** (#61): the framework looks into an `ExecutionException` or
+  `CompletionException` that student code throws. See
+  [Exceptions from other threads](writing-tests.md#exceptions-from-other-threads).
+  * A security violation of Ares or an `AssertionError` inside it is passed on instead of being reported as an
+    ordinary exception, and `invokeExpectingException` no longer accepts the wrapper then, also not for
+    `ExecutionException.class`, `Exception.class` or `Throwable.class` (before: the test passed). The same holds
+    for a `StackOverflowError`, an `OutOfMemoryError` or another error of the virtual machine, which fails the
+    test. A setter that causes a security violation this way no longer counts as rejecting the value.
+  * `invokeExpectingException(IllegalStateException.class, ...)` accepts an `ExecutionException` caused by an
+    `IllegalStateException` and returns the cause (before: the test failed). With several wrappers, each of them
+    may be the expected exception.
+  * `Actual:` reads `ExecutionException: IllegalStateException: boom` (before:
+    `ExecutionException: java.lang.IllegalStateException: boom`). An own exception class with the simple name of
+    the expected one is shown with its full name inside the wrapper, too.
+* **`StringBuilder` like a string** (#62): every `CharSequence` is shown in double quotes, so an empty
+  `StringBuilder` is `""` (before: an empty line), and the `Input:` line shows the text of a `StringBuilder` as it
+  was passed. `testGettersSetters` compares a `StringBuilder` or `StringBuffer` by its text: a getter or setter
+  that copies it passes (before: only the very same object did), and one that changes the text fails (before: it
+  passed), because the student's code gets a copy of each sample. To require the same object, set
+  `LevenshteinSettings.setGettersSettersRequireSameObject(true)`; an invalid text that the setter writes into the
+  old object then counts as a change, too (before: the test passed).
 
 * **Readable texts for mocks and foreign methods**: "cannot be overridden (final)" is now "must not be declared
   final", an abstract method without override reads "Method m in class C is abstract (it has no

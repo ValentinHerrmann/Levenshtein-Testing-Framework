@@ -300,7 +300,7 @@ public class ConstructorWrapper<T> extends Wrapper<T>
             return (T) Invocations.newInstance(constructor, withOuterInstance(checked));
         }
         catch (Throwable t) {
-            if (t instanceof AssertionError e) {
+            if (Invocations.unwrap(t) instanceof AssertionError e) {
                 throw Failure.inCall(e, Failure.of(this).arguments(shown));
             }
             Invocations.rethrowIfCritical(t);
@@ -318,6 +318,9 @@ public class ConstructorWrapper<T> extends Wrapper<T>
      *                 Ares, an {@link AssertionError} and an error of the virtual machine (e.g.
      *                 {@link StackOverflowError}) are only accepted if exactly that kind is expected, not for a
      *                 supertype such as {@link RuntimeException} or {@link Throwable}.
+     *                 The exception of a task in another thread is accepted inside its
+     *                 {@link java.util.concurrent.ExecutionException} or
+     *                 {@link java.util.concurrent.CompletionException}, too, and returned without that wrapper.
      * @param args the arguments to pass to the constructor
      * @param <X> the exception type
      * @return the thrown exception, e.g. for further assertions on its message
@@ -345,8 +348,9 @@ public class ConstructorWrapper<T> extends Wrapper<T>
             failure.actualText(Messages.NOTHING_THROWN.get());
         }
         catch (Throwable t) {
-            if (Invocations.isExpected(expected, t)) {
-                return expected.cast(t);
+            X found = Invocations.findExpected(expected, t);
+            if (found != null) {
+                return found;
             }
             Invocations.rethrowIfCritical(t);
             failure.thrownInsteadOf(expected, t);

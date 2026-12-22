@@ -297,6 +297,16 @@ class MethodWrapperTest {
                 .endsWith("Actual:   IllegalStateException: cleared");
         assertThat(values).isEmpty();
 
+        MethodWrapper<Object, Void> append =
+                new MethodWrapper<>(outcomes, "appendAndFail", void.class, new Class<?>[]{StringBuilder.class}, "public");
+        StringBuilder text = new StringBuilder("text");
+        assertThat(failure(() -> append.invokeOnSpecificObject(obj, text)))
+                .contains("Input:    \"text\"\n");
+        assertThat(text).hasToString("text changed");
+        text.setLength(4);
+        assertThat(failure(() -> append.invokeExpectingException(ArithmeticException.class, obj, text)))
+                .contains("Input:    \"text\"\n");
+
         CallFixtures.StudentCollection own = new CallFixtures.StudentCollection(new ArrayList<>(List.of(4, 5)));
         assertThat(failure(() -> clear.invokeOnSpecificObject(obj, own))).contains("Input:    []");
     }

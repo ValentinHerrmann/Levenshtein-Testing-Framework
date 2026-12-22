@@ -106,8 +106,9 @@ want to require the same object instead, set `LevenshteinSettings.setGettersSett
 
 The getter or setter works with a different object (a copy or a new object), and the test requires the very same
 one: either `LevenshteinSettings.setGettersSettersRequireSameObject(true)` is set, or the class of the value does
-not override `equals`. The block then ends with a hint saying so. If other cases fail because the content differs,
-one of them is shown instead. See [Getters and setters](writing-tests.md#getters-and-setters).
+not override `equals` (a `StringBuilder` is compared by its text nevertheless). The block then ends with a hint
+saying so. If other cases fail because the content differs, one of them is shown instead. See [Getters and
+setters](writing-tests.md#getters-and-setters).
 
 ### How do my own checks get the same failure format?
 

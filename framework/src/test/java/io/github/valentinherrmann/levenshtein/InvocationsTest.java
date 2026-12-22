@@ -5,13 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.valentinherrmann.levenshtein.fixtures.CallFixtures;
+import io.github.valentinherrmann.levenshtein.fixtures.RobustnessFixtures;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * The shared helpers for calls of student code: argument checks, snapshots, copies and failure messages.
@@ -40,6 +44,139 @@ class InvocationsTest {
         assertThatCode(() -> Invocations.rethrowIfCritical(new InternalError())).doesNotThrowAnyException();
         assertThatCode(() -> Invocations.rethrowIfCritical(new IllegalStateException())).doesNotThrowAnyException();
         assertThatCode(() -> Invocations.rethrowIfCritical(new Exception())).doesNotThrowAnyException();
+    }
+
+    @Test
+    void unwrapFollowsTheWrappersOfOtherThreads() {
+        IllegalStateException cause = new IllegalStateException("boom", new SecurityException("inner"));
+        assertThat(Invocations.unwrap(cause)).isSameAs(cause); // only the two wrapper types are unwrapped
+        assertThat(Invocations.unwrap(new ExecutionException(cause))).isSameAs(cause);
+        assertThat(Invocations.unwrap(new CompletionException(cause))).isSameAs(cause);
+        assertThat(Invocations.unwrap(new ExecutionException(new CompletionException(new ExecutionException(cause)))))
+                .isSameAs(cause);
+        Throwable ownWrapper = new RobustnessFixtures.TaskFailed().initCause(cause);
+        assertThat(Invocations.unwrap(ownWrapper)).isSameAs(cause);
+        assertThat(Invocations.unwrap(null)).isNull();
+    }
+
+    @Test
+    void unwrapEndsForAWrapperWithoutCauseAndForACircle() {
+        ExecutionException empty = new ExecutionException(null);
+        assertThat(Invocations.unwrap(empty)).isSameAs(empty);
+        assertThat(Invocations.unwrap(new CompletionException(empty))).isSameAs(empty);
+        RobustnessFixtures.TaskFailed a = new RobustnessFixtures.TaskFailed();
+        RobustnessFixtures.TaskFailed b = new RobustnessFixtures.TaskFailed();
+        a.initCause(b);
+        b.initCause(a);
+        assertThat(Invocations.unwrap(a)).isIn(a, b);
+        assertThat(Invocations.describe(a)).isEqualTo("TaskFailed");
+        assertThat(Invocations.describe(new ExecutionException(a))).isEqualTo("ExecutionException: TaskFailed");
+    }
+
+    @Test
+    @Timeout(10)
+    void causesThatNeverEndAreCut() {
+        RobustnessFixtures.EndlessCause endless = new RobustnessFixtures.EndlessCause();
+        assertThat(Invocations.unwrap(endless)).isInstanceOf(RobustnessFixtures.EndlessCause.class);
+        assertThat(Invocations.describe(endless)).isEqualTo("EndlessCause");
+        assertThat(Invocations.describe(new ExecutionException(endless))).isEqualTo("ExecutionException: EndlessCause");
+        assertThat(Invocations.findExpected(ExecutionException.class, endless)).isSameAs(endless);
+        assertThat(Invocations.findExpected(IllegalStateException.class, endless)).isNull();
+        assertThat(Failure.isResourceError(endless)).isFalse();
+        assertThat(Invocations.describe(new RobustnessFixtures.EndlessInitializerError()))
+                .startsWith("EndlessInitializerError: ExecutionException: ").hasSizeLessThan(200);
+    }
+
+    @Test
+    void wrappersAreFollowedUpToALimit() {
+        IllegalStateException cause = new IllegalStateException("boom");
+        Throwable atLimit = cause;
+        for (int i = 0; i < 100; i++) {
+            atLimit = new ExecutionException(null, atLimit);
+        }
+        assertThat(Invocations.unwrap(atLimit)).isSameAs(cause);
+        assertThat(Invocations.unwrap(new ExecutionException(null, atLimit))).isInstanceOf(ExecutionException.class);
+    }
+
+    @Test
+    @Timeout(10)
+    void causeThatCannotBeReadCountsAsNone() {
+        RobustnessFixtures.BrokenCause broken =
+                new RobustnessFixtures.BrokenCause(() -> new UnsupportedOperationException("no cause"));
+        assertThat(Invocations.unwrap(broken)).isSameAs(broken);
+        assertThat(Invocations.describe(broken)).isEqualTo("BrokenCause: own text");
+        assertThat(Failure.isResourceError(broken)).isFalse();
+        assertThat(Failure.of("f()").thrown(broken).message()).endsWith("BrokenCause: own text");
+        RobustnessFixtures.BrokenCauseAgain again = new RobustnessFixtures.BrokenCauseAgain();
+        assertThat(Invocations.unwrap(again)).isSameAs(again);
+        assertThat(Invocations.describe(again)).isEqualTo("BrokenCauseAgain");
+    }
+
+    @Test
+    void securityViolationWhileReadingACauseIsNotHidden() {
+        SecurityException security = new SecurityException("forbidden by the sandbox");
+        for (RuntimeException thrown : List.of(security, new CompletionException(security))) {
+            RobustnessFixtures.BrokenCause broken = new RobustnessFixtures.BrokenCause(() -> thrown);
+            assertThatThrownBy(() -> Invocations.unwrap(broken)).isSameAs(security);
+            assertThatThrownBy(() -> Invocations.describe(broken)).isSameAs(security);
+        }
+        // also the cause of any other exception, which is read for the hint
+        assertThatThrownBy(() -> Failure.of("f()").thrown(new RobustnessFixtures.ForbiddenCause()))
+                .isExactlyInstanceOf(SecurityException.class).hasMessage("forbidden by the sandbox");
+    }
+
+    @Test
+    void criticalThrowablesOfOtherThreadsAreRethrownWithoutTheirWrapper() {
+        AssertionError assertion = new AssertionError("a");
+        SecurityException security = new SecurityException("s");
+        assertThatThrownBy(() -> Invocations.rethrowIfCritical(new ExecutionException(assertion))).isSameAs(assertion);
+        assertThatThrownBy(() -> Invocations.rethrowIfCritical(new CompletionException(security))).isSameAs(security);
+        assertThatThrownBy(() -> Invocations.rethrowIfCritical(new ExecutionException(new CompletionException(security))))
+                .isSameAs(security);
+        assertThatCode(() -> Invocations.rethrowIfCritical(new ExecutionException(new StackOverflowError())))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> Invocations.rethrowIfCritical(new ExecutionException(new IllegalStateException())))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> Invocations.rethrowIfCritical(new ExecutionException(null))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void describeShowsTheExceptionInsideAWrapperOfAnotherThread() {
+        IllegalStateException cause = new IllegalStateException("boom");
+        assertThat(Invocations.describe(new ExecutionException(cause)))
+                .isEqualTo("ExecutionException: IllegalStateException: boom");
+        assertThat(Invocations.describe(new ExecutionException(new CompletionException(cause))))
+                .isEqualTo("ExecutionException: IllegalStateException: boom");
+        assertThat(Invocations.describe(new CompletionException(new StackOverflowError())))
+                .isEqualTo("CompletionException: StackOverflowError");
+        assertThat(Invocations.describe(new ExecutionException(null, cause)))
+                .isEqualTo("ExecutionException: IllegalStateException: boom");
+        // a text of the student is kept
+        assertThat(Invocations.describe(new ExecutionException("no result", cause)))
+                .isEqualTo("ExecutionException: no result");
+        assertThat(Invocations.describe(new CompletionException("java.lang.IllegalStateException in song 7", cause)))
+                .isEqualTo("CompletionException: java.lang.IllegalStateException in song 7");
+        // also inside another wrapper, whose default message repeats it
+        CompletionException song = new CompletionException("song 7 failed", cause);
+        assertThat(Invocations.describe(new ExecutionException(song)))
+                .isEqualTo("ExecutionException: CompletionException: song 7 failed");
+        assertThat(Invocations.describe(new ExecutionException(new ExecutionException(song))))
+                .isEqualTo("ExecutionException: CompletionException: song 7 failed");
+        assertThat(Invocations.describe(new CompletionException(song))).isEqualTo("CompletionException: song 7 failed");
+        assertThat(Invocations.describe(new ExecutionException(" ", cause)))
+                .isEqualTo("ExecutionException: IllegalStateException: boom");
+        assertThat(Invocations.describe(new ExecutionException(new IllegalStateException("x".repeat(5000)))))
+                .startsWith("ExecutionException: IllegalStateException: xxx").endsWith("x…");
+        // without a cause: as before
+        assertThat(Invocations.describe(new ExecutionException(null))).isEqualTo("ExecutionException");
+        assertThat(Invocations.describe(new CompletionException("alone", null))).isEqualTo("CompletionException: alone");
+    }
+
+    @Test
+    void securityViolationOfAnotherThreadIsNotHiddenByAMessage() {
+        assertThatThrownBy(() -> Invocations.describeValue(new RobustnessFixtures.ForbiddenToStringInPool()))
+                .isExactlyInstanceOf(SecurityException.class)
+                .hasMessage("forbidden by the sandbox");
     }
 
     @Test
@@ -162,6 +299,80 @@ class InvocationsTest {
         assertThat(shown[3]).isEqualTo("text");
         assertThat(shown[4]).isNull();
         assertThat(Invocations.describeArguments(shown)).isEqualTo("[3, 1, 2], [1, 2], [4], \"text\", null");
+    }
+
+    @Test
+    void snapshotKeepsTheTextOfBuildersAsPassed() {
+        StringBuilder builder = new StringBuilder("ab");
+        StringBuffer buffer = new StringBuffer("cd");
+        StringBuilder nested = new StringBuilder("ef");
+        RobustnessFixtures.BrokenText own = new RobustnessFixtures.BrokenText();
+        Object[] deepest = {new Object[]{new Object[]{nested}}}; // shown at the maximum depth
+        Object[] shown = Invocations.snapshotArguments(new Object[]{builder, buffer, deepest, own});
+        builder.append("!");
+        buffer.setLength(0);
+        nested.reverse();
+        assertThat(shown[3]).isSameAs(own); // code of the student does not run before the call
+        assertThat(Invocations.describeArguments(new Object[]{shown[0], shown[1], shown[2]}))
+                .isEqualTo("\"ab\", \"cd\", [[[\"ef\"]]]");
+    }
+
+    @Test
+    void snapshotOfALongBuilderKeepsWhatIsShown() {
+        String exact = "x".repeat(Invocations.MAX_VALUE_LENGTH);
+        Object[] shown = Invocations.snapshotArguments(
+                new Object[]{new StringBuilder(exact), new StringBuilder(exact + "y".repeat(5000))});
+        assertThat(shown[0]).isEqualTo(exact);
+        assertThat(shown[1]).isEqualTo(exact + "y");
+        assertThat(Invocations.describeArguments(shown)).isEqualTo("\"" + exact + "\", \"" + exact + "…\"");
+    }
+
+    @Test
+    void sameContentComparesTextsAndArraysByContent() {
+        StringBuilder ab = new StringBuilder("ab");
+        assertThat(Invocations.sameContent(ab, new StringBuilder("ab"))).isTrue();
+        assertThat(Invocations.sameContent(ab, new StringBuffer("ab"))).isTrue();
+        assertThat(Invocations.sameContent(ab, "ab")).isTrue();
+        assertThat(Invocations.sameContent("ab", ab)).isTrue();
+        assertThat(Invocations.sameContent(ab, new StringBuilder("abc"))).isFalse();
+        assertThat(Invocations.sameContent(ab, null)).isFalse();
+        assertThat(Invocations.sameContent(null, null)).isTrue();
+        assertThat(Invocations.sameContent(new int[]{1}, new int[]{1})).isTrue();
+        assertThat(Invocations.sameContent(new Integer[]{1}, new int[]{1})).isFalse();
+        Object[] one = {new StringBuilder[]{ab}, 1, null};
+        assertThat(Invocations.sameContent(one, new Object[]{new StringBuilder[]{new StringBuilder("ab")}, 1, null})).isTrue();
+        assertThat(Invocations.sameContent(one, new Object[]{new StringBuilder[]{new StringBuilder("x")}, 1, null})).isFalse();
+        assertThat(Invocations.sameContent(one, new Object[]{new StringBuilder[]{ab}, 1})).isFalse();
+        // an array that contains itself: the same object is equal, two different ones end like deepEquals
+        Object[] self = new Object[1];
+        self[0] = self;
+        Object[] other = new Object[1];
+        other[0] = other;
+        assertThat(Invocations.sameContent(self, self)).isTrue();
+        assertThat(Invocations.sameContent(self, self.clone())).isTrue();
+        assertThatThrownBy(() -> java.util.Objects.deepEquals(self, other)).isInstanceOf(StackOverflowError.class);
+        assertThatThrownBy(() -> Invocations.sameContent(self, other)).isInstanceOf(StackOverflowError.class);
+        // collections and text classes of the student decide with their own equals
+        assertThat(Invocations.sameContent(List.of(ab), List.of(new StringBuilder("ab")))).isFalse();
+        RobustnessFixtures.StubText stub = new RobustnessFixtures.StubText();
+        assertThat(Invocations.sameContent(stub, stub)).isTrue();
+        assertThat(Invocations.sameContent(stub, new RobustnessFixtures.StubText())).isFalse();
+        assertThat(Invocations.sameContent(stub, "stub")).isFalse();
+    }
+
+    @Test
+    void everyTextIsShownInQuotes() {
+        assertThat(Invocations.describeValue(new StringBuilder())).isEqualTo("\"\"");
+        assertThat(Invocations.describeValue(new StringBuilder("ab"))).isEqualTo("\"ab\"");
+        assertThat(Invocations.describeValue(new StringBuffer("ab"))).isEqualTo("\"ab\"");
+        assertThat(Invocations.describeValue(java.nio.CharBuffer.wrap("ab"))).isEqualTo("\"ab\"");
+        assertThat(Invocations.describeValue(List.of(new StringBuilder("ab")))).isEqualTo("[\"ab\"]");
+        assertThat(Invocations.describeValue(new RobustnessFixtures.StubText())).isEqualTo("\"stub\"");
+        String exact = "x".repeat(Invocations.MAX_VALUE_LENGTH);
+        assertThat(Invocations.describeValue(new StringBuilder(exact + "y"))).isEqualTo("\"" + exact + "…\"");
+        // only toString() of a class of the student runs, and it may fail
+        assertThat(Invocations.describeValue(new RobustnessFixtures.BrokenText()))
+                .isEqualTo("BrokenText (toString() threw IllegalStateException)");
     }
 
     @Test

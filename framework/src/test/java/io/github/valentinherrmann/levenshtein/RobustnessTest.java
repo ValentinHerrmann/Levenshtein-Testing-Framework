@@ -10,6 +10,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.valentinherrmann.levenshtein.fixtures.RobustnessFixtures;
 
 import java.util.List;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -156,6 +158,127 @@ class RobustnessTest {
                     .hasMessageContaining("Actual:      StackOverflowError");
             assertThat(withDepth.invokeExpectingException(StackOverflowError.class, 3))
                     .isInstanceOf(StackOverflowError.class);
+        }
+
+        private final W<Object> pooled = new W<>("Pooled", "public static");
+        private final Object pool = new RobustnessFixtures.Pooled();
+
+        private MethodWrapper<Object, Void> pooled(String name) {
+            return new MethodWrapper<>(pooled, name, void.class, new Class<?>[]{Throwable.class}, "public");
+        }
+
+        @Test
+        void criticalThrowableOfAnotherThreadIsNoExpectedException() {
+            SecurityException security = new SecurityException("forbidden by the sandbox");
+            AssertionError assertion = new AssertionError("checked by Ares");
+            for (Throwable critical : List.of(security, assertion)) {
+                for (Class<? extends Throwable> expected : List.of(ExecutionException.class, Exception.class,
+                        Throwable.class, IllegalStateException.class)) {
+                    assertThatThrownBy(() -> pooled("get").invokeExpectingException(expected, pool, critical))
+                            .as(expected.getSimpleName()).isSameAs(critical);
+                }
+                for (Class<? extends Throwable> expected : List.of(CompletionException.class, RuntimeException.class)) {
+                    assertThatThrownBy(() -> pooled("join").invokeExpectingException(expected, pool, critical))
+                            .as(expected.getSimpleName()).isSameAs(critical);
+                }
+            }
+            // asked for exactly that kind, it is the expected outcome
+            assertThat(pooled("get").invokeExpectingException(SecurityException.class, pool, security)).isSameAs(security);
+            assertThat(pooled("join").invokeExpectingException(AssertionError.class, pool, assertion)).isSameAs(assertion);
+        }
+
+        @Test
+        void errorOfTheVirtualMachineInAnotherThreadIsNoExpectedWrapper() {
+            StackOverflowError overflow = new StackOverflowError();
+            for (Class<? extends Throwable> expected : List.of(ExecutionException.class, Exception.class)) {
+                assertThatThrownBy(() -> pooled("get").invokeExpectingException(expected, pool, overflow))
+                        .isExactlyInstanceOf(AssertionError.class)
+                        .hasMessage("""
+                                Method:   get(Throwable)
+                                Input:    java.lang.StackOverflowError
+                                Expected: %s is thrown
+                                Actual:   ExecutionException: StackOverflowError
+                                Hint: a StackOverflowError usually means endless recursion (a method keeps calling itself)."""
+                                .formatted(expected.getSimpleName()));
+            }
+            assertThat(pooled("get").invokeExpectingException(StackOverflowError.class, pool, overflow)).isSameAs(overflow);
+        }
+
+        @Test
+        void exceptionOfAnotherThreadIsAcceptedInsideItsWrapper() {
+            IllegalStateException boom = new IllegalStateException("boom");
+            assertThat(pooled("get").invokeExpectingException(IllegalStateException.class, pool, boom)).isSameAs(boom);
+            assertThat(pooled("get").invokeExpectingException(RuntimeException.class, pool, boom)).isSameAs(boom);
+            assertThat(pooled("get").invokeExpectingException(IllegalStateException.class, pool, new CompletionException(boom)))
+                    .isSameAs(boom);
+            assertThatThrownBy(() -> pooled("get").invokeExpectingException(java.lang.IllegalArgumentException.class, pool, boom))
+                    .isExactlyInstanceOf(AssertionError.class)
+                    .hasMessageContaining("Expected: IllegalArgumentException is thrown\n")
+                    .hasMessageContaining("Actual:   ExecutionException: IllegalStateException: boom");
+            // the wrapper itself, and any supertype of it, is still returned as thrown (docs: the strict check)
+            assertThat(pooled("get").invokeExpectingException(ExecutionException.class, pool, boom)).hasCause(boom);
+            assertThat(pooled("get").invokeExpectingException(Exception.class, pool, boom))
+                    .isExactlyInstanceOf(ExecutionException.class);
+            assertThat(pooled("join").invokeExpectingException(CompletionException.class, pool, boom)).hasCause(boom);
+            assertThat(pooled("get").invokeExpectingException(ExecutionException.class, pool, (Object) null)).hasNoCause();
+            // every level counts, but not if it contains a security violation
+            CompletionException outer = new CompletionException(new ExecutionException(boom));
+            assertThat(pooled("rethrow").invokeExpectingException(ExecutionException.class, pool, outer))
+                    .isSameAs(outer.getCause());
+            SecurityException security = new SecurityException("forbidden by the sandbox");
+            assertThatThrownBy(() -> pooled("rethrow").invokeExpectingException(ExecutionException.class, pool,
+                    new CompletionException(new ExecutionException(security)))).isSameAs(security);
+            // another wrapper than ExecutionException and CompletionException is not looked into
+            assertThatThrownBy(() -> pooled("rethrow").invokeExpectingException(IllegalStateException.class, pool,
+                    new RuntimeException(boom))).isExactlyInstanceOf(AssertionError.class);
+        }
+
+        @Test
+        void ownExceptionWithTheSameNameInAnotherThreadIsShownWithItsPackage() {
+            assertThatThrownBy(() -> pooled("get").invokeExpectingException(java.lang.IllegalArgumentException.class,
+                    pool, new RobustnessFixtures.IllegalArgumentException("own")))
+                    .hasMessageContaining("Expected: java.lang.IllegalArgumentException is thrown\n")
+                    .hasMessageEndingWith("Actual:   java.util.concurrent.ExecutionException: "
+                            + RobustnessFixtures.IllegalArgumentException.class.getName() + ": own");
+        }
+
+        @Test
+        void exceptionOfAnotherThreadInAConstructor() {
+            ConstructorWrapper<Object> ctor = new ConstructorWrapper<>(pooled, new Class<?>[]{Throwable.class}, "public");
+            ConstructorWrapper<Object> ofAbstract = new ConstructorWrapper<>(
+                    new W<>("AbstractPooled", "public static abstract"), new Class<?>[]{Throwable.class}, "protected");
+            IllegalStateException boom = new IllegalStateException("boom");
+            SecurityException security = new SecurityException("forbidden by the sandbox");
+            for (ConstructorWrapper<Object> c : List.of(ctor, ofAbstract)) {
+                assertThat(c.invokeExpectingException(IllegalStateException.class, boom)).isSameAs(boom);
+                assertThatThrownBy(() -> c.invokeExpectingException(Exception.class, security)).isSameAs(security);
+                assertThatThrownBy(() -> c.invoke(security)).isSameAs(security);
+                assertThatThrownBy(() -> c.invoke(boom)).isExactlyInstanceOf(AssertionError.class).hasNoCause()
+                        .hasMessageEndingWith("Actual:      ExecutionException: IllegalStateException: boom");
+                assertThatThrownBy(() -> c.invoke(new AssertionError("checked by Ares")))
+                        .isExactlyInstanceOf(AssertionError.class)
+                        .hasMessageContaining("Input:       java.lang.AssertionError: checked by Ares")
+                        .hasMessageEndingWith("Actual:      checked by Ares");
+            }
+        }
+
+        @Test
+        void exceptionOfAnotherThreadInACall() {
+            MethodWrapper<Object, Integer> real = new MethodWrapper<>(pooled, "realPool", int.class, "public");
+            assertThatThrownBy(() -> real.invokeOnSpecificObject(pool))
+                    .isExactlyInstanceOf(AssertionError.class).hasNoCause()
+                    .hasMessage("Method:   realPool()\nActual:   CompletionException: IllegalStateException: boom");
+            SecurityException security = new SecurityException("forbidden by the sandbox");
+            assertThatThrownBy(() -> pooled("get").invokeOnSpecificObject(pool, security)).isSameAs(security);
+            // a failure gets the lines of the call, as in the same thread
+            assertThatThrownBy(() -> pooled("get").invokeOnSpecificObjectWithContext(() -> "case 1", pool,
+                    new AssertionError("checked by Ares")))
+                    .isExactlyInstanceOf(AssertionError.class)
+                    .hasMessage("""
+                            Method:   get(Throwable)
+                            Scenario: case 1
+                            Input:    java.lang.AssertionError: checked by Ares
+                            Actual:   checked by Ares""");
         }
 
         @Test
@@ -453,6 +576,9 @@ class RobustnessTest {
             assertThat(Invocations.sameArguments(one, new Object[]{1, "a", new int[]{2}})).isTrue();
             assertThat(Invocations.sameArguments(one, new Object[]{1, "b", new int[]{2}})).isFalse();
             assertThat(Invocations.sameArguments(null, one)).isFalse();
+            // another StringBuilder may be changed later: it is another argument, also with the same text
+            assertThat(Invocations.sameArguments(new Object[]{new StringBuilder("a")},
+                    new Object[]{new StringBuilder("a")})).isFalse();
             assertThat(Invocations.sameArguments(new Object[]{new RobustnessFixtures.BrokenEquals()},
                     new Object[]{new RobustnessFixtures.BrokenEquals()})).isFalse();
             assertThatThrownBy(() -> Invocations.sameArguments(new Object[]{new RobustnessFixtures.ForbiddenEquals()},

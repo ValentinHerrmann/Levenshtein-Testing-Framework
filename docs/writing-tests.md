@@ -176,7 +176,7 @@ Static members: pass `null` as the object, or use `invoke(...)` / `getValue()`.
 
 * Arrays and collections with more than ten elements are shortened in the `Input:` line
   (`[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, … (+90)]`). They are shown as they were passed, even if the student's code
-  changed them.
+  changed them; so is the text of a `StringBuilder`.
 * Ares security violations are passed through unchanged, also when a student's `toString()` causes one while
   the message is built. A `toString()` that throws anything else is shown with the class of the object and the
   type of what it threw, e.g. an endlessly recursing one as `Playlist (toString() threw StackOverflowError)`.
@@ -187,6 +187,8 @@ Static members: pass `null` as the object, or use `invoke(...)` / `getValue()`.
   failure block of the call: its message in the `Actual:` line, below the method, the text of
   `invokeWithContext` and the `Input:` line. A failure block raised inside the call keeps its lines and gets
   the `Scenario:` line of the call if it has none.
+* An exception that a task of the student code threw in another thread is recognized inside its
+  `ExecutionException` or `CompletionException`, see [Exceptions from other threads](#exceptions-from-other-threads).
 * A failure of a constructor starts with `Constructor:` instead of `Method:`:
 
   ```text
@@ -208,13 +210,47 @@ such as `RuntimeException.class` or `Throwable.class`, a security violation is s
 overflow still fails the test.
 
 If the student throws an own class with the simple name of the expected one (e.g. an own
-`IllegalArgumentException`), the `Expected:` and `Actual:` lines show the full class names.
+`IllegalArgumentException`), also in [another thread](#exceptions-from-other-threads), the `Expected:` and
+`Actual:` lines show the full class names.
 
 ```java
 IllegalArgumentException e = carWrapper.constructor()
         .invokeExpectingException(IllegalArgumentException.class, -1.0);
 assertThat(e.getMessage()).contains("price");
 ```
+
+### Exceptions from other threads
+
+`Future.get()` and `CompletableFuture.join()` wrap the exception of a task in an `ExecutionException` or
+`CompletionException`. If the student's method passes such a wrapper on, the framework looks at the exception
+inside it (also through several wrappers):
+
+* The `Actual:` line shows both, so students see that the exception comes from a task:
+
+  ```text
+  Method:   sumInParallel(List)
+  Input:    [1, 2, 3]
+  Actual:   ExecutionException: IllegalStateException: no result
+  ```
+
+  A wrapper with a message of its own (`new ExecutionException("no result", e)`) keeps that message instead,
+  also inside another wrapper: `ExecutionException: CompletionException: song 7 failed`.
+* A security violation, an `AssertionError` and an error of the virtual machine in a task are treated as if they
+  had been thrown in the same thread: they only count if you expect exactly that kind, also not for
+  `ExecutionException.class`. The first two are passed on without the wrapper, a `StackOverflowError` or
+  `OutOfMemoryError` fails the test with its hint. A task that your test passes to the student's code to see its
+  failure forwarded should therefore throw an ordinary exception.
+* `invokeExpectingException(IllegalStateException.class, ...)` also passes if the student's method throws an
+  `ExecutionException` or `CompletionException` caused by an `IllegalStateException`, and returns the
+  `IllegalStateException`. If students must unwrap the exception themselves, expect the supertype
+  `Exception.class`, which returns what the method threw, and check the type yourself:
+  `assertThat(e).isInstanceOf(IllegalStateException.class)`.
+* A test that expects `ExecutionException.class`, `CompletionException.class` or a supertype gets the wrapper
+  itself, unless it contains one of the errors above. With several wrappers, it gets the outermost one that
+  matches.
+
+Only these two types (and their subclasses) are looked into: a `RuntimeException` with a cause is reported as it
+is. An exception of a task whose result the student's code never asks for does not reach the test.
 
 ### Many generated inputs
 
@@ -275,11 +311,16 @@ void priceGettersSetters() {
   the generated values fit it (whole numbers for `int`), so the deviation only costs the structural point.
   Own sample values are used as they are: a value that does not fit (e.g. `2.5` for an `int`) fails its cases
   with a failure block of the setter or getter; the other values are still checked.
-* Values are compared by content (`Objects.deepEquals`), so a getter or setter may store or return a copy of
-  an array; failure messages show the elements (`[true, false]`). Objects of a class that does not override
-  `equals` (e.g. a student class) are only equal to themselves, so for them the very same object is required.
+* Values are compared by content (`Objects.deepEquals`, and the text of a `StringBuilder` or `StringBuffer`), so a
+  getter or setter may store or return a copy of an array or a `StringBuilder`; failure messages show the elements
+  (`[true, false]`) or the text. The student's code gets a copy of each `StringBuilder` or `StringBuffer`
+  sample, so a getter or setter that changes the text fails, and your samples keep theirs. Pass at least two
+  different values: a single sample that equals the start value of the attribute does not detect a setter that
+  does nothing. Objects of a class that does not override `equals` (e.g. a student class) are only equal to
+  themselves, so for them the very same object is required.
   To require the very same object for all reference values, set
-  `LevenshteinSettings.setGettersSettersRequireSameObject(true)` (see [Configuration](#configuration)).
+  `LevenshteinSettings.setGettersSettersRequireSameObject(true)` (see [Configuration](#configuration)). The
+  student's code then gets your `StringBuilder` samples themselves and may change their text.
 * **Setter condition** (`Predicate`, e.g. `v -> v != null`): values that satisfy it must be stored; for other
   values the setter must keep the old value or throw an exception. A condition that throws itself (e.g. a
   `NullPointerException` for `null`) marks the value invalid. Only setters are checked; more complex rules
@@ -352,8 +393,10 @@ if (Math.abs(actual - 31.25) > 1e-9) {
 * `Failure.of(methodWrapper)`, `Failure.of(constructorWrapper)` or `Failure.of("any text")` start a block.
 * `.expected(value)` / `.actual(value)` format values the same way everywhere (`Failure.format`): `double` and
   `float` with two decimals (`LevenshteinSettings.setDecimals(n)` changes that; the separator is always a
-  dot), strings in double quotes, characters in single quotes, `null`, arrays and lists in brackets.
-  `.expectedText(...)` / `.actualText(...)` show a text as it is.
+  dot), strings and every other `CharSequence` (e.g. a `StringBuilder`, also an empty one) in double quotes,
+  characters in single quotes, `null`, arrays and lists in brackets.
+  `.expectedText(...)` / `.actualText(...)` show a text as it is. A `String` and a `StringBuilder` look the same
+  in the block, so compare their text in your check (`"ab".contentEquals(actual)`), not with `equals`.
 * `.thrown(exception)` shows an exception as `Actual: IllegalStateException: message`. A `StackOverflowError`
   or `OutOfMemoryError` (also as the cause of another exception) adds its hint below the block.
 * `.error()` returns the `AssertionError` to throw. It never has a cause, so students see no stack trace.
