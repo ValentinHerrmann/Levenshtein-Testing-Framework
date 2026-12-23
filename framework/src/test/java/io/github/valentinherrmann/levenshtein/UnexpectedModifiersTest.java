@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.valentinherrmann.levenshtein.LevenshteinSettings.UnexpectedModifiers;
 
+import io.github.valentinherrmann.levenshtein.LevenshteinSettings.ElementKind;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
@@ -136,6 +138,40 @@ class UnexpectedModifiersTest {
                     attribute("Extras", "public static", "instanceField", int.class, "public", "static");
             assertThat(a.getOverallExistence()).isEqualTo(DEVIATES);
             assertThat(a.getValue()).isEqualTo(5);
+        }
+
+        @Test
+        void hintForAMissingModifier() {
+            LevenshteinSettings.setModifierHint(ElementKind.CLASS, "protected", "class hint");
+            LevenshteinSettings.setModifierHint(ElementKind.CONSTRUCTOR, "private", "constructor hint");
+            LevenshteinSettings.setModifierHint(ElementKind.ATTRIBUTE, "static", "attribute hint");
+            LevenshteinSettings.setModifierHint(ElementKind.METHOD, "static", "method hint");
+
+            assertThat(new W<>("Extras", "protected", "static").toString())
+                    .contains("missing modifier: protected\nHint: class hint\n");
+            assertThat(new ConstructorWrapper<>(new W<>("Extras", "public static"), "private").toString())
+                    .contains("missing modifier: private\nHint: constructor hint\n");
+            assertThat(attribute("Extras", "public static", "instanceField", int.class, "public", "static").toString())
+                    .contains("missing modifier: static\nHint: attribute hint\n");
+            assertThat(method("Extras", "public static", "instanceMethod", int.class, new Class<?>[0],
+                    "public", "static").toString()).contains("missing modifier: static\nHint: method hint\n");
+
+            // the hint belongs to one kind and one modifier
+            assertThat(method("Extras", "public static", "instanceMethod", int.class, new Class<?>[0],
+                    "protected").toString()).contains("missing modifier: protected").doesNotContain("Hint:");
+            assertThat(new W<>("Extras", "public", "static", "final").toString())
+                    .contains("missing modifier: final").doesNotContain("Hint:");
+
+            // two missing modifiers, only the second one has a hint
+            assertThat(attribute("Extras", "public static", "instanceField", int.class, "final", "static").toString())
+                    .contains("missing modifier: final static\nHint: attribute hint\n");
+        }
+
+        @Test
+        void hintIsNotShownForAnUnexpectedModifier() {
+            LevenshteinSettings.setModifierHint(ElementKind.ATTRIBUTE, "static", "Constants are static.");
+            assertThat(attribute("FestivalStage", "public static", "spotlights", boolean[].class, "private").toString())
+                    .contains("unexpected modifier: static").doesNotContain("Hint:");
         }
     }
 

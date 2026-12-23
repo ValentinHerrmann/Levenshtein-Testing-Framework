@@ -1,5 +1,8 @@
 package io.github.valentinherrmann.levenshtein;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
  * Runtime configuration of the Levenshtein Testing Framework.
  *
@@ -60,6 +63,18 @@ public final class LevenshteinSettings {
         DEVIATE
     }
 
+    /** The kinds of elements for {@link #setModifierHint(ElementKind, String, String)}. */
+    public enum ElementKind {
+        /** Classes, interfaces, enums and records. */
+        CLASS,
+        /** Constructors. */
+        CONSTRUCTOR,
+        /** Attributes. */
+        ATTRIBUTE,
+        /** Methods. */
+        METHOD
+    }
+
     /** Default threshold (percent) for all name deviations. */
     public static final int DEFAULT_THRESHOLD = 20;
 
@@ -75,6 +90,8 @@ public final class LevenshteinSettings {
     public static final int DEFAULT_DECIMALS = 2;
 
     private static volatile int decimals = DEFAULT_DECIMALS;
+
+    private static final Map<String, String> modifierHints = new ConcurrentHashMap<>();
 
     private LevenshteinSettings() {
     }
@@ -210,8 +227,43 @@ public final class LevenshteinSettings {
     }
 
     /**
+     * Sets an explanation that the structural report shows below "missing modifier: ..." if an element of this kind
+     * lacks the modifier, e.g. the convention of the course:
+     * <pre>{@code
+     * LevenshteinSettings.setModifierHint(ElementKind.ATTRIBUTE, "private", "Attribute sind immer private.");
+     * }</pre>
+     * The text is shown as it is, so write it in the language of the exam ({@link #setLanguage(Language)}). It is
+     * not shown for unexpected modifiers, and not with {@link UnexpectedModifiers#IGNORE} for a missing
+     * {@code static}: the element is then reported as missing, without modifier lines.
+     *
+     * @param kind the kind of element
+     * @param modifier one modifier keyword, e.g. {@code "private"}
+     * @param text the explanation; {@code null} or blank removes it
+     * @throws IllegalArgumentException if the kind is null or the modifier is not a modifier keyword
+     */
+    public static void setModifierHint(ElementKind kind, String modifier, String text) {
+        if (kind == null || modifier == null) {
+            throw new IllegalArgumentException("kind and modifier must not be null");
+        }
+        Wrapper.bit(modifier); // rejects unknown keywords
+        String key = kind + " " + modifier;
+        if (text == null || text.isBlank()) {
+            modifierHints.remove(key);
+        }
+        else {
+            modifierHints.put(key, text);
+        }
+    }
+
+    /** @return the hint for a missing modifier, or {@code null} */
+    static String getModifierHint(ElementKind kind, String modifier) {
+        return modifierHints.get(kind + " " + modifier);
+    }
+
+    /**
      * Restores all defaults (German messages, 20 % for every threshold, getter/setter values compared by content,
-     * unexpected modifiers deviate, a new default instance per test, {@value #DEFAULT_DECIMALS} decimals).
+     * unexpected modifiers deviate, a new default instance per test, {@value #DEFAULT_DECIMALS} decimals, no
+     * modifier hints).
      */
     public static void reset() {
         language = Language.DEUTSCH;
@@ -222,6 +274,7 @@ public final class LevenshteinSettings {
         unexpectedModifiers = UnexpectedModifiers.DEVIATE;
         newDefaultObjectPerTest = true;
         decimals = DEFAULT_DECIMALS;
+        modifierHints.clear();
     }
 
     private static int checkThreshold(int threshold) {

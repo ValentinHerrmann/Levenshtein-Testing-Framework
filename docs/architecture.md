@@ -101,7 +101,7 @@ supervision (`@LevenshteinTest` + `@Policy`).
 | `Mock<T>` | Test-owned overrides and call records on an object of a student class |
 | `LevenshteinTest` / `HiddenLevenshteinTest` | Composed annotations: `@Public`/`@Hidden` + `@StrictTimeout(5)` + `@MirrorOutput` + `@ExtendWith(StaticStateReset.class)` |
 | `StaticStateReset` | JUnit extension that, before each test, forgets the default instances and resets unexpectedly `static` attributes |
-| `LevenshteinSettings` | Runtime configuration: language, thresholds, decimals, getter/setter comparison, unexpected modifiers, default instance per test |
+| `LevenshteinSettings` | Runtime configuration: language, thresholds, decimals, getter/setter comparison, unexpected modifiers, default instance per test, hints for missing modifiers |
 | `Messages` | German/English feedback texts |
 | `Utils` | Levenshtein distance, type compatibility, `safeCast` |
 | `TypeRef`, `Invocations`, `GettersSettersTest`, `MockClasses` (package-private) | Member types given as `ClassWrapper`, calling student code, getter/setter test, generated subclasses |
@@ -294,7 +294,15 @@ classDiagram
         +setGettersSettersRequireSameObject(boolean same)$
         +setNewDefaultObjectPerTest(boolean newObjectPerTest)$
         +setUnexpectedModifiers(UnexpectedModifiers mode)$
+        +setModifierHint(ElementKind kind, String modifier, String text)$
         +reset()$
+    }
+    class ElementKind {
+        <<enumeration>>
+        CLASS
+        CONSTRUCTOR
+        ATTRIBUTE
+        METHOD
     }
     class Language {
         <<enumeration>>
@@ -321,6 +329,7 @@ classDiagram
     Failure ..> LevenshteinSettings : language, decimals
     LevenshteinSettings ..> Language
     LevenshteinSettings ..> UnexpectedModifiers
+    LevenshteinSettings ..> ElementKind
 ```
 
 ### Test generation and annotations

@@ -3,7 +3,7 @@ package io.github.valentinherrmann.example.vehicles;
 /**
  * FAILING EXAMPLE of the Car class: every deliberate defect is marked with "FAILING EXAMPLE".
  */
-/*  FAILING EXAMPLE: "implements Driveable" is missing -> class MISSING (interface)  */
+/*  FAILING EXAMPLE: "implements Driveable" is missing -> class DEVIATION (missing interface)  */
 public class Car extends AbstractVehicle {
 
     /*  FAILING EXAMPLE (combined): name typo prize and float instead of double -> attribute DEVIATION  */

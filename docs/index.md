@@ -13,19 +13,22 @@ student sees:
 
 ```text
 ⚠️ DEVIATION in Car ⚠️
-If possible actual will be used for further testing.
+The structural test fails because of this. Other tests that need this element use the actual element.
 Expect:	private double price
 Actual:	private double prize
 
 ❌ MISSING in Car ❌
+Other tests that need this element fail as well.
 Expect:	public void start()
+Closest:	strat() (40 % of the name differs, up to 20 % counts as a typo)
 ```
 
 ## Key features
 
 * **Fuzzy name matching** for classes, methods and attributes; the closest candidate wins
 * **Structural verification** of modifiers, types, constructors, superclasses and interfaces; every missing or
-  unexpected modifier is reported, harmless ones can be marked optional (`"final?"`)
+  unexpected modifier is reported, harmless ones can be marked optional (`"final?"`); a missing element is
+  reported with the closest name in the student's class
 * **Behavioural testing** through wrappers that call the student's (possibly misspelled) members
 * **One failure format**: every failure in student code, and your own checks via `Failure`, shows Method,
   Scenario, Input, Expected and Actual, without stack traces; `Failure.forEachCase` reports one of many cases and

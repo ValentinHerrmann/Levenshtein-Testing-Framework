@@ -893,15 +893,30 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
     @Override
     public String toString()
     {
-        String intro = switch (getOverallExistence()) {
-            case EXACT -> expectedToString();
-            case DEVIATES -> Messages.CLASS_DEVIATION.get();
-            // a class that was found stays usable (see usability()): only a part of it is missing
-            case MISSING -> clazz != null ? Messages.CLASS_DEVIATION.get() : Messages.CLASS_MISSING.get();
-            default -> Messages.CLASS_UNCHECKED.get();
-        };
+        String intro;
+        String meaning = "";
+        switch (getOverallExistence()) {
+            case EXACT -> intro = expectedToString();
+            case DEVIATES, MISSING -> {
+                // a class that was found stays usable (see usability()): only a part of it is missing
+                boolean found = clazz != null;
+                intro = (found ? Messages.CLASS_DEVIATION : Messages.CLASS_MISSING).get();
+                meaning = (found ? Messages.CLASS_DEVIATION_MEANING : Messages.CLASS_MISSING_MEANING).get() + "\n";
+            }
+            default -> intro = Messages.CLASS_UNCHECKED.get();
+        }
         String pkg = expectedPackage.isEmpty() ? Messages.DEFAULT_PACKAGE.get() : expectedPackage;
-        return Messages.CLASS_REPORT.format(intro, pkg, expectedToString(), actualToString()) + missingParts();
+        return Messages.CLASS_REPORT.format(intro, pkg, meaning, expectedToString(), actualToString())
+                + modifierNotes() + missingParts();
+    }
+
+    /**
+     * @return whether an expected attribute of this class other than {@code except} accepts the name, so the
+     *         student's attribute belongs to that one
+     */
+    boolean expectsAttributeLike(String actualName, Wrapper<?> except) {
+        return getAttributeWrappers().stream().anyMatch(w -> w != except && Utils.isNameWithinDeviation(
+                w.getExpectedName(), actualName, LevenshteinSettings.getAttributeNameDeviationThreshold()));
     }
 
     /**

@@ -367,6 +367,11 @@ public class ConstructorWrapper<T> extends Wrapper<T>
     }
 
     @Override
+    LevenshteinSettings.ElementKind kind() {
+        return LevenshteinSettings.ElementKind.CONSTRUCTOR;
+    }
+
+    @Override
     protected int relevantModifierMask() {
         return Modifier.constructorModifiers();
     }

@@ -768,6 +768,33 @@ class GettersSettersTestTest {
                     .doesNotThrowAnyException();
         }
 
+        /** Both overloads of a setter are expected, the student only wrote the one with String. */
+        private static final class Overloads extends ClassWrapper<Object> {
+            final AttributeWrapper<Object, Double> amount = new AttributeWrapper<>(this, "amount", double.class, "private");
+            final MethodWrapper<Object, Double> getAmount = new MethodWrapper<>(this, "getAmount", double.class, "public");
+            final MethodWrapper<Object, Void> setDouble =
+                    new MethodWrapper<>(this, "setAmount", void.class, new Class<?>[]{double.class}, "public");
+            final MethodWrapper<Object, Void> setText =
+                    new MethodWrapper<>(this, "setAmount", void.class, new Class<?>[]{String.class}, "public");
+
+            Overloads() {
+                super("TypeFixtures$OtherTypes", TestClassWrapper.PKG, "public", "static");
+            }
+
+            @Override
+            public Object getObj(boolean forceNew) {
+                return getObj(forceNew, null);
+            }
+        }
+
+        @Test
+        void overloadExpectedByAnotherWrapperIsNotUsed() {
+            Overloads w = new Overloads();
+            assertThat(w.setText.getOverallExistence()).isEqualTo(WrapperProperty.Existence.EXACT);
+            assertThat(failure(() -> w.testGettersSetters(w.amount, w.getAmount, w.setDouble)))
+                    .contains("setAmount(double)").contains("is not implemented as expected");
+        }
+
         /** A setter with a deviating name, next to wrappers that do not expect it. */
         private static final class Numbers extends ClassWrapper<Object> {
             final AttributeWrapper<Object, String> number = new AttributeWrapper<>(this, "number", String.class, "private");
@@ -792,6 +819,32 @@ class GettersSettersTestTest {
         void deviatingNameThatNoOtherWrapperExpectsIsAccepted() {
             Numbers w = new Numbers();
             assertThatCode(() -> w.testGettersSetters(w.number, w.getNumber, w.setNumber)).doesNotThrowAnyException();
+        }
+
+        /** A second setter is expected, with a name the student's setter with a typo fits as well. */
+        private static final class Prizes extends ClassWrapper<Object> {
+            final AttributeWrapper<Object, Double> price = new AttributeWrapper<>(this, "price", double.class, "private");
+            final MethodWrapper<Object, Double> getPrice = new MethodWrapper<>(this, "getPrice", double.class, "public");
+            final MethodWrapper<Object, Void> setPrice =
+                    new MethodWrapper<>(this, "setPrice", void.class, new Class<?>[]{double.class}, "public");
+            final MethodWrapper<Object, Void> setPrize =
+                    new MethodWrapper<>(this, "setPrize", void.class, new Class<?>[]{String.class}, "public");
+
+            Prizes() {
+                super("FeedbackFixtures$TypoSetter", TestClassWrapper.PKG, "public", "static");
+            }
+
+            @Override
+            public Object getObj(boolean forceNew) {
+                return getObj(forceNew, null);
+            }
+        }
+
+        @Test
+        void setterThatTheReportLeavesToAnotherWrapperStillCounts() {
+            Prizes w = new Prizes();
+            assertThat(w.setPrice.toString()).doesNotContain("setPrise");
+            assertThatCode(() -> w.testGettersSetters(w.price, w.getPrice, w.setPrice)).doesNotThrowAnyException();
         }
 
         /** A class with a final price that the constructor sets. */

@@ -8,6 +8,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -375,15 +376,7 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
                 .filter(w -> w != this)
                 .map(Wrapper::getExpectedName)
                 .collect(Collectors.toSet());
-        Field[] declared;
-        try {
-            declared = clazz.getDeclaredFields();
-        }
-        catch (LinkageError e) {
-            return;
-        }
-        Field best = Arrays.stream(declared)
-                .filter(f -> !f.isSynthetic())
+        Field best = declaredFields(clazz).stream()
                 .filter(f -> !claimedByOthers.contains(f.getName()))
                 .filter(f -> isNameWithinDeviation(name.expected, f.getName(), LevenshteinSettings.getAttributeNameDeviationThreshold()))
                 .min(Comparator.<Field>comparingInt(f -> levenshteinDistance(name.expected, f.getName()))
@@ -394,6 +387,43 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
             name.actual = best.getName();
             name.existence = DEVIATES;
         }
+    }
+
+    /** @return the fields declared by the class without synthetic ones; empty if their types cannot be loaded */
+    private static List<Field> declaredFields(Class<?> clazz) {
+        try {
+            return Arrays.stream(clazz.getDeclaredFields()).filter(f -> !f.isSynthetic()).toList();
+        }
+        catch (LinkageError e) {
+            return List.of();
+        }
+    }
+
+    @Override
+    LevenshteinSettings.ElementKind kind() {
+        return LevenshteinSettings.ElementKind.ATTRIBUTE;
+    }
+
+    /**
+     * The field with the closest name among those with a matching type that no other attribute wrapper accepts:
+     * only its name is the reason why it was not found.
+     */
+    @Override
+    String closestName() {
+        ClassWrapper<T> parent = getParentClassWrapper();
+        Class<T> clazz = parent.getClazz();
+        if (clazz == null || type.expected == null) {
+            return "";
+        }
+        return declaredFields(clazz).stream()
+                .filter(f -> typeDeviation(type.expected, f.getType()) >= 0)
+                .filter(f -> !parent.expectsAttributeLike(f.getName(), this))
+                .filter(f -> isNameWithinDeviation(name.expected, f.getName(), CLOSEST_NAME_LIMIT))
+                .min(Comparator.<Field>comparingInt(f -> levenshteinDistance(name.expected, f.getName()))
+                        .thenComparing(Field::getName))
+                .map(f -> closestNameLine(f.getName(), f.getName(),
+                        LevenshteinSettings.getAttributeNameDeviationThreshold()))
+                .orElse("");
     }
 
     @Override

@@ -12,13 +12,15 @@ A student solution of the example exercise with deliberate defects. It runs agai
 `DEVIATION` fails the structural test only: the behavioural tests run on the student's element and pass.
 `MISSING` and the behavioural defects fail their tests.
 
+A test that checks several elements starts with the number of correct ones.
+
 | File | Expected | Student code | Shows | Framework reports |
 |---|---|---|---|---|
 | `Driveable` | `double MAX_SPEED` | `int MAX_SPEED` | attribute type (numeric) | `DEVIATION` |
 | `AbstractVehicle` | `protected String manufacturer` | `public String manufacturer` | attribute modifier | `DEVIATION` |
 | `AbstractVehicle` | `protected int year` | `protected Integer year` | attribute type (primitive/wrapper) | `DEVIATION` |
 | `AbstractVehicle` | `public int getYear()` | `protected long getYear()` | **combined:** return type (numeric) + modifier | `DEVIATION` |
-| `Car` | `extends AbstractVehicle implements Driveable` | `extends AbstractVehicle` | missing interface | `MISSING` (class) |
+| `Car` | `extends AbstractVehicle implements Driveable` | `extends AbstractVehicle` | missing interface | `DEVIATION` with `fehlendes Interface: Driveable` |
 | `Car` | `public void start()` | `void start()` | method modifier (package-private) | `DEVIATION` |
 | `Car` | `private double price` | `private float prize` | **combined:** name typo + type (numeric) | `DEVIATION` |
 | `Car` | `public double calculateCost(int)` | `public double calculateCost(long)` | parameter type (numeric) | `DEVIATION` |

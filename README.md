@@ -13,18 +13,20 @@ student sees:
 
 ```text
 ⚠️ DEVIATION in Car ⚠️
-If possible actual will be used for further testing.
+The structural test fails because of this. Other tests that need this element use the actual element.
 Expect:	private double price
 Actual:	private double prize
 
 ❌ MISSING in Car ❌
+Other tests that need this element fail as well.
 Expect:	public void start()
+Closest:	strat() (40 % of the name differs, up to 20 % counts as a typo)
 ```
 
 ## Key Features
 
 ✅ **Fuzzy name matching** for classes, methods and attributes; the closest candidate wins  
-✅ **Structural verification** of modifiers, types, constructors, superclasses and interfaces; missing and unexpected modifiers are reported  
+✅ **Structural verification** of modifiers, types, constructors, superclasses and interfaces; missing and unexpected modifiers are reported; a missing element is reported with the closest name in the student's class  
 ✅ **Behavioural testing** through wrappers that call the student's (possibly misspelled) members  
 ✅ **One failure format**: every failure in student code (also your own checks via `Failure`) shows Method, Scenario, Input, Expected and Actual, without stack traces; `Failure.forEachCase` reports one of many cases and prefers a `StackOverflowError` or `OutOfMemoryError` (`Failure.isResourceError`)  
 ✅ **Partial points**: `Failure.caseGroupTestFactory` creates one test per group of cases, each with its own weight on Artemis, and `GradingOverview` writes a table of tests and points for the problem statement  

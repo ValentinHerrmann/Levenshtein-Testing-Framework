@@ -52,11 +52,37 @@ report still shows it as a `DEVIATION` with the student's signature and the line
 that need the expected type fail", so the student sees what to change. This covers an attribute with another type
 (e.g. `ArrayList<String>` for `String[]`, `long[]` for `int[]`), a method with another return type,
 and, if nothing else qualifies, the closest method by name with other parameter types or a constructor with
-as many parameters but other types. Elements that are not found at all are still reported as `MISSING`.
+as many parameters but other types. Such a method must have the expected name or the expected number of
+parameters (a setter is not the getter with another type). A method that another `MethodWrapper` of the class
+accepts, or whose name it expects exactly, is left to that one, unless this wrapper expects exactly its name,
+too, and the other does not accept it. Elements that are not found at all are still reported as `MISSING`.
 
 The only exception is `testGettersSetters` without own sample values and without setter condition: if attribute,
 getter and setter consistently have the same other type, it runs with values of that type, see
 [Getters and setters](writing-tests.md#getters-and-setters). The structural tests of these elements still fail.
+
+### The closest name of a missing element
+
+A missing attribute or method is reported with the closest name in the student's class, if there is one:
+
+```text
+❌ MISSING in Car ❌
+Other tests that need this element fail as well.
+Expect:	public double getPrice()
+Closest:	isPrice() (38 % of the name differs, up to 20 % counts as a typo)
+```
+
+The line names an element that would have been found if only its name were closer:
+
+* It is declared in the class, not synthetic or a bridge method, and its types match (attribute type, or
+  parameter and return types).
+* No other wrapper of the class accepts it (by name; a method by name and parameters), and no other
+  `MethodWrapper` expects exactly its name.
+* At most **50 %** of the name differs. This limit is not configurable. The closest name wins, ties
+  alphabetically.
+
+The percentage is rounded up to a whole number, so it never looks as if it were within the threshold. Classes
+and constructors get no such line.
 
 Each wrapper looks up its element **once**, on first use, inside a supervised test. Only members *declared in
 the class itself* are considered, not inherited ones (see [Methods](#methods)).
@@ -212,12 +238,14 @@ compiles to the same class file and cannot be told apart.
   expected still works: its constructors get an object of the outer class as hidden first argument (one per
   class wrapper, shared by all its inner objects).
 
-**What the student sees.** A modifier deviation of a member adds one line per kind to the `DEVIATION` message
-(the report of a class shows the modifiers in its `Expect:` and `Actual:` lines only):
+**What the student sees.** A modifier deviation adds one line per kind (missing, unexpected) to the
+`DEVIATION` message of a member or a class. Below a missing modifier, the report shows your explanation as
+`Hint: ...` if you set one with [`setModifierHint`](writing-tests.md#configuration). `interface` gets no
+line: the `Expect:` and `Actual:` lines of a class show it.
 
 ```text
 ⚠️ DEVIATION in FestivalStage ⚠️
-If possible actual will be used for further testing.
+The structural test fails because of this. Other tests that need this element use the actual element.
 Expect:	private boolean[] spotlights
 Actual:	private static boolean[] spotlights
 unexpected modifier: static
@@ -458,7 +486,8 @@ who is missing a method loses the structural point and every behavioural test th
 If a wrapper reports `MISSING` although the student "obviously" has the element:
 
 1. **Name.** Compute `distance * 100 / maxLength` and compare it with the threshold. Remember that a swap of
-   two letters is two edits.
+   two letters is two edits. For attributes and methods the report shows this percentage in its
+   [`Closest:` line](#the-closest-name-of-a-missing-element).
 2. **Parameters (methods and constructors).** Same number of parameters? Same order? A `String` where you
    expect an `int` makes it a different method; `long` or `Object` for `int` and `Integer[]` for `int[]` only
    deviate. A more specific type (`Forward` for `Player`) does not match.
