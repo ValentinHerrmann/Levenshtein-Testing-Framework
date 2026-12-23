@@ -674,6 +674,144 @@ The example exercise tests such a class completely, in
 [static mocks](independent-tests.md#a-method-under-test-calls-a-static-method)) and one for the recursion (see
 [Recursion, loops and streams](#recursion-loops-and-streams)), so most mistakes cost only one of them.
 
+## Tests with files
+
+The policy must permit the file operations, see [Permission for files](ares-setup.md#permission-for-files). Give the
+student's method the path as a parameter, so every test can use a file of its own:
+
+```java
+@LevenshteinTest
+@Policy(value = "test/FilesPolicy.yaml", withinPath = "classes/org/example/exam/files")
+class ScoreFileTest {
+
+    /** A new folder for every test below test/sandbox; JUnit deletes it afterwards. */
+    static class SandboxFolder implements TempDirFactory {
+        @Override
+        public Path createTempDirectory(AnnotatedElementContext element, ExtensionContext test) throws IOException {
+            return Files.createTempDirectory(Files.createDirectories(Path.of("test/sandbox")), "run");
+        }
+    }
+
+    @TempDir(factory = SandboxFolder.class)
+    Path folder;
+
+    @Test
+    void appendAddsALine() throws IOException {
+        Path file = Files.write(folder.resolve("scores.txt"), List.of("Ada;3"));
+
+        scores.append().invoke(file.toString(), "Bob;5");
+
+        List<String> lines = Files.readAllLines(file);
+        if (!lines.equals(List.of("Ada;3", "Bob;5"))) {
+            throw Failure.of(scores.append())
+                    .input("file with the line \"Ada;3\", new line \"Bob;5\"")
+                    .expected(List.of("Ada;3", "Bob;5")).actual(lines)
+                    .error();
+        }
+    }
+
+    @Test
+    void missingFileThrows() {
+        scores.readAll().invokeExpectingException(IOException.class, null, folder.resolve("missing.txt").toString());
+    }
+}
+```
+
+* **The factory is needed:** a normal `@TempDir` lies in the temporary folder of the system, where the policy permits
+  nothing.
+* **Prepare and check files in the test**, not with other methods of the student. So a wrong `append` does not fail the
+  tests of `readAll`.
+* **Compare lines** (`Files.readAllLines`), not the whole text, unless the line separator or the last line break is part
+  of the task.
+
+## Tests with threads
+
+The policy must permit thread operations, see [Permission for threads](ares-setup.md#permission-for-threads). This
+test checks that `runAll(tasks, threads)` runs exactly four tasks at the same time and returns the results in order:
+
+```java
+@LevenshteinTest
+@StrictTimeout(10)
+@Policy(value = "test/ThreadsPolicy.yaml", withinPath = "classes/org/example/exam/tasks")
+class RunAllTest {
+
+    private static final int THREADS = 4;
+
+    private final AtomicInteger running = new AtomicInteger();
+    private final AtomicInteger peak = new AtomicInteger();
+    private final CountDownLatch together = new CountDownLatch(THREADS);
+
+    /** Waits until four tasks run at the same time and records the peak. */
+    private class Task implements Callable<Integer> {
+        private final int number;
+
+        Task(int number) {
+            this.number = number;
+        }
+
+        @Override
+        public Integer call() throws InterruptedException {
+            peak.accumulateAndGet(running.incrementAndGet(), Math::max);
+            try {
+                together.countDown();
+                together.await(2, TimeUnit.SECONDS);   // bounded: goes on if the tasks run one after the other
+                Thread.sleep(50);                      // gives a fifth task the time to show up
+                return number;
+            } finally {
+                running.decrementAndGet();
+            }
+        }
+
+        @Override
+        public String toString() {
+            return "task " + number;
+        }
+    }
+
+    @Test
+    void runsFourTasksAtATime() {
+        List<Task> tasks = IntStream.range(0, 2 * THREADS).mapToObj(Task::new).toList();
+
+        Object results = runner.runAll().invoke(tasks, THREADS);
+
+        Failure failure = Failure.of(runner.runAll()).arguments(tasks, THREADS);
+        if (!List.of(0, 1, 2, 3, 4, 5, 6, 7).equals(results)) {
+            throw failure.expected(List.of(0, 1, 2, 3, 4, 5, 6, 7)).actual(results).error();
+        }
+        if (peak.get() != THREADS) {
+            throw failure.expectedText(THREADS + " tasks at the same time")
+                    .actualText("at most " + peak.get()).error();
+        }
+    }
+}
+```
+
+A solution that runs the tasks one after the other fails like this:
+
+```text
+Method:   runAll(List, int)
+Input:    [task 0, task 1, task 2, task 3, task 4, task 5, task 6, task 7], 4
+Expected: 4 tasks at the same time
+Actual:   at most 1
+```
+
+* **A latch instead of a stopwatch:** the latch opens as soon as four tasks run, so a slow machine does not change the
+  result. A measured running time depends on the load of the machine.
+* **Every wait has a limit.** Without one, a solution without threads would wait for the other tasks until the
+  timeout. Add up the longest waits (here at most 3 × 2 s) and set the `@StrictTimeout` above the sum.
+* **The peak counter finds too many threads, too:** with an unlimited thread pool, the fifth task arrives during the
+  short sleep.
+* **Check results in the test method**, not in the tasks: a task should only throw an ordinary exception if the test is
+  about passing it on, see [Exceptions from other threads](#exceptions-from-other-threads).
+* **One test class per student method.** A solution that hangs often ends the JVM, not only with an endless loop: with
+  Maven, all results of the test class are lost, see
+  [Ares 2 behaviour worth knowing](ares-setup.md#ares-2-behaviour-worth-knowing).
+* **`supplyAsync` without an executor** runs in the common pool, which runs two tasks at a time in the templates, see
+  [Threads of the common pool](ares-setup.md#threads-of-the-common-pool). Let the task ask for an executor if more
+  tasks must run at the same time.
+* **Missing synchronization** shows up only sometimes. Use many threads and many repetitions in one test, so that it
+  gives the same result in every run.
+
 ## Configuration
 
 Configure at runtime in a static initializer of your test class (or in `@BeforeAll`):

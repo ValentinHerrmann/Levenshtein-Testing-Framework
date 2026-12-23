@@ -33,6 +33,7 @@ Closest:	strat() (40 % of the name differs, up to 20 % counts as a typo)
 ✅ **Getter/setter tests in one line** with generated values and setter conditions; optionally also finds `isPrice()` or `price()` for `getPrice()`  
 ✅ **Recursion, loops and streams**: require recursion or streams, forbid loops or streams, without running the student's code  
 ✅ **Independent tests**: objects without running a student constructor, test-owned method overrides and call checks (`mock()`), also for static methods (`mockStatic()`), checks of what a constructor passes to `super(...)`  
+✅ **Files and threads**: tested Ares permissions and test recipes for tasks with files, thread pools and `CompletableFuture`  
 ✅ **Student classes as member types**, found with the same tolerance  
 ✅ **Abstract classes and interfaces** instantiated through Byte Buddy subclasses  
 ✅ **Exercise Variants compatible**: names and types are plain strings and classes  
@@ -60,9 +61,9 @@ The sources are the Markdown files in [`docs/`](docs).
 | Guide | What's inside |
 |---|---|
 | [Quick Start](https://levenshtein.valentin-herrmann.com/quick-start/) | From zero to a running test in four steps |
-| [Writing Tests](https://levenshtein.valentin-herrmann.com/writing-tests/) | Wrapper cheat sheet, structural and behavioural tests, getters and setters, recursion, loops and streams, failure format, partial points, grading overview, configuration |
+| [Writing Tests](https://levenshtein.valentin-herrmann.com/writing-tests/) | Wrapper cheat sheet, structural and behavioural tests, getters and setters, recursion, loops and streams, files and threads, failure format, partial points, grading overview, configuration |
 | [Independent Tests and Mocks](https://levenshtein.valentin-herrmann.com/independent-tests/) | Objects without constructor, overrides and call checks of methods, also static ones |
-| [Ares 2 Setup in Detail](https://levenshtein.valentin-herrmann.com/ares-setup/) | Dependencies, build wiring, reserved-package guard, security policy, Ares 2 pitfalls |
+| [Ares 2 Setup in Detail](https://levenshtein.valentin-herrmann.com/ares-setup/) | Dependencies, build wiring, reserved-package guard, security policy, permissions for files and threads, Ares 2 pitfalls |
 | [How Matching Works](https://levenshtein.valentin-herrmann.com/matching/) | How the student's elements are found and graded as `EXACT`, `DEVIATES` or `MISSING` |
 | [Architecture](https://levenshtein.valentin-herrmann.com/architecture/) | How the parts fit together, class overview and diagrams |
 | [API Reference (Javadoc)](https://levenshtein.valentin-herrmann.com/api/) | Every public class and method of the framework |

@@ -47,12 +47,35 @@ that `SecurityControlTest` of the example passes in your setup.
 ### All tests fail with "... was blocked by Ares"
 
 The static analysis found a forbidden call somewhere in the student code (see the message). This is intended. If
-the exercise legitimately needs the operation, grant exactly that in the policy.
+the exercise legitimately needs the operation, grant exactly that in the policy, see
+[Permissions for files and threads](ares-setup.md#5-permissions-for-files-and-threads).
 
 ### The test JVM crashed with exit code 124
 
 A test timed out in student code. Ares halts the JVM in that case, see
 [Ares 2 behaviour worth knowing](ares-setup.md#ares-2-behaviour-worth-knowing).
+
+### "Illegally overwrite" although the policy permits it
+
+`FileWriter`, `PrintWriter` and `Files.newBufferedWriter(path)` also need `createAllFiles: true`, for an existing file,
+too. See the table in [Permission for files](ares-setup.md#permission-for-files).
+
+### A file in a `@TempDir` is blocked
+
+The temporary folder of the system is not in the policy. Create the folder below `test/sandbox`, see
+[Tests with files](writing-tests.md#tests-with-files).
+
+### Threads are blocked although the policy permits them
+
+Either the test starts more tasks than the policy permits, or the code uses `parallelStream()`, `parallel()` or
+`Thread.startVirtualThread`, which are always rejected. See
+[Permission for threads](ares-setup.md#permission-for-threads).
+
+### A test with threads passes on my computer but fails on Artemis
+
+The build server probably has fewer CPUs. Check that the test JVM starts with the option from
+[Threads of the common pool](ares-setup.md#threads-of-the-common-pool), and do not measure running times, see
+[Tests with threads](writing-tests.md#tests-with-threads).
 
 ## Matching and structural tests
 

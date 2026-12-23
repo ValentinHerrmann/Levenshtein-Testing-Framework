@@ -166,6 +166,10 @@ getters and setters with another name and for attributes declared again, which a
   `-Djava.util.concurrent.ForkJoinPool.common.parallelism=2`. Existing exams need no change. Add the option if the
   students' code uses `supplyAsync` or `runAsync` without an executor, see
   [Threads of the common pool](ares-setup.md#threads-of-the-common-pool).
+* **Guides for files and threads** (#63): policy entries in
+  [Permissions for files and threads](ares-setup.md#5-permissions-for-files-and-threads), test recipes in
+  [Tests with files](writing-tests.md#tests-with-files) and
+  [Tests with threads](writing-tests.md#tests-with-threads). Existing exams need no change.
 * **Utility class in the example exercise** (#63): `FleetCalculator` shows how to test static methods with a static
   mock and a rule for recursion, see [Utility classes](writing-tests.md#utility-classes).
 
