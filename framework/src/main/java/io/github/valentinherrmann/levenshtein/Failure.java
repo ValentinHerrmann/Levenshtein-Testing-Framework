@@ -542,9 +542,9 @@ public final class Failure {
 
     /**
      * @return a copy that shows the same lines but keeps only texts, so a remembered block does not keep the
-     *         values of the student code alive
+     *         values of the student code alive and does not show a later change of them
      */
-    private Failure textsOnly() {
+    Failure textsOnly() {
         Failure copy = copy();
         String[] shown = shownValues();
         copy.expected = shown[0];

@@ -11,6 +11,7 @@ import io.github.valentinherrmann.levenshtein.fixtures.Fixtures;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Predicate;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -368,6 +369,175 @@ class GettersSettersTestTest {
                     Expected: value rejected (unchanged "" or exception)
                     Actual:   ""
                     (1 of 6 cases failed)""");
+        }
+    }
+
+    /** #76: the student's code gets a copy of each array, so a change in place is noticed and the samples stay. */
+    @Nested
+    class ArraysChangedInPlace {
+
+        private static final Predicate<int[]> NOT_NEGATIVE = a -> a[0] >= 0;
+
+        private void test(String className, String name, Class<?> type, List<?> samples, Predicate<?> condition) {
+            TestClassWrapper<Object> arrays =
+                    new TestClassWrapper<>("ArrayFixtures$" + className, TestClassWrapper.PKG, "public", "static");
+            String suffix = Character.toUpperCase(name.charAt(0)) + name.substring(1);
+            AttributeWrapper<Object, ?> attribute = new AttributeWrapper<>(arrays, name, type, "private");
+            MethodWrapper<Object, ?> getter = new MethodWrapper<>(arrays, "get" + suffix, type, "public");
+            MethodWrapper<Object, Void> setter =
+                    new MethodWrapper<>(arrays, "set" + suffix, void.class, new Class<?>[]{type}, "public");
+            @SuppressWarnings("unchecked")
+            Predicate<Object> anyCondition = (Predicate<Object>) condition;
+            arrays.testGettersSetters(attribute, new ArrayList<Object>(samples), anyCondition, getter, setter);
+        }
+
+        private void passes(String name, Class<?> type, List<?> samples, Predicate<?> condition) {
+            String before = Invocations.describeValue(samples);
+            assertThatCode(() -> test("Correct", name, type, samples, condition)).as(name).doesNotThrowAnyException();
+            assertThat(Invocations.describeValue(samples)).as(name).isEqualTo(before);
+        }
+
+        private String fails(String name, Class<?> type, List<?> samples, Predicate<?> condition) {
+            String before = Invocations.describeValue(samples);
+            String message = failure(() -> test("Wrong", name, type, samples, condition));
+            assertThat(Invocations.describeValue(samples)).as(name).isEqualTo(before);
+            return message;
+        }
+
+        private static List<int[]> ints() {
+            return List.of(new int[]{2, 1}, new int[]{3, 4}, new int[]{5});
+        }
+
+        private static List<int[]> withInvalid() {
+            return List.of(new int[]{1, 2}, new int[]{-1, 4}, new int[]{5, 6}, new int[]{-7});
+        }
+
+        private static List<int[][]> grids() {
+            return List.of(new int[][]{{1}, {2}}, new int[][]{{}, {3, 4}});
+        }
+
+        private static List<StringBuilder[]> lines() {
+            return List.of(new StringBuilder[]{new StringBuilder("la"), null}, new StringBuilder[]{new StringBuilder()});
+        }
+
+        @Test
+        void correctGettersAndSettersPass() {
+            for (String name : List.of("stored", "cloned", "ownArray", "boxed", "mixed")) {
+                passes(name, int[].class, ints(), null);
+            }
+            for (String name : List.of("kept", "thrown", "restored")) {
+                passes(name, int[].class, withInvalid(), NOT_NEGATIVE);
+            }
+            passes("grid", int[][].class, grids(), null);
+            passes("deepGrid", int[][].class, grids(), null);
+            passes("lines", StringBuilder[].class, lines(), null);
+        }
+
+        @Test
+        void sameObjectPassesIfItIsRequired() {
+            LevenshteinSettings.setGettersSettersRequireSameObject(true);
+            passes("stored", int[].class, ints(), null);
+            passes("boxed", int[].class, ints(), null);
+            passes("kept", int[].class, withInvalid(), NOT_NEGATIVE);
+            passes("grid", int[][].class, grids(), null);
+            String message = failure(() -> test("Correct", "cloned", int[].class, ints(), null));
+            assertThat(message).contains("Expected: [2, 1]\nActual:   [2, 1]\n(9 of 9 cases failed)\nHint: Expected and Actual");
+        }
+
+        /** An array that contains itself, and one with more levels than are copied. */
+        @Test
+        void deeplyNestedArraysPass() {
+            Object[] self = {1, null};
+            self[1] = self;
+            Object[] deep = {new Object[]{new Object[]{new Object[]{new Object[]{new StringBuilder("la")}}}}};
+            passes("nested", Object[].class, List.of(self, deep), null);
+            LevenshteinSettings.setGettersSettersRequireSameObject(true);
+            passes("nested", Object[].class, List.of(self, deep), null);
+        }
+
+        @Test
+        void setterThatChangesItsArgumentFails() {
+            assertThat(fails("raised", int[].class, ints(), null)).isEqualTo("""
+                    Method:   setRaised(int[])
+                    Scenario: setter -> attribute, attribute raised
+                    Input:    setRaised([2, 1])
+                    Expected: [2, 1]
+                    Actual:   [3, 1]
+                    (6 of 9 cases failed)""");
+            assertThat(fails("raisedCopy", int[].class, ints(), null)).contains("Actual:   [3, 1]\n(6 of 9 cases failed)");
+            assertThat(fails("boxed", int[].class, ints(), null)).contains("Actual:   [3, 1]\n(6 of 9 cases failed)");
+            assertThat(fails("mixed", int[].class, ints(), null)).contains("Actual:   [3, 1]\n(6 of 9 cases failed)");
+            assertThat(fails("grid", int[][].class, grids(), null))
+                    .contains("Expected: [[1], [2]]\nActual:   [[1], [3]]\n(4 of 6 cases failed)");
+            assertThat(fails("lines", StringBuilder[].class, lines(), null))
+                    .contains("Expected: [\"la\", null]\nActual:   [\"la!\", null]\n(4 of 6 cases failed)");
+            assertThat(fails("notes", Object[].class, List.<Object[]>of(new Object[]{new StringBuffer("la")}), null))
+                    .contains("Expected: [\"la\"]\nActual:   [\"la!\"]\n(2 of 3 cases failed)");
+        }
+
+        @Test
+        void setterThatChangesItsArgumentFailsWithoutTheObjectHintIfTheSameObjectIsRequired() {
+            LevenshteinSettings.setGettersSettersRequireSameObject(true);
+            assertThat(fails("raised", int[].class, ints(), null))
+                    .endsWith("Expected: [2, 1]\nActual:   [3, 1]\n(6 of 9 cases failed)");
+        }
+
+        @Test
+        void getterThatChangesTheAttributeFails() {
+            assertThat(fails("sorted", int[].class, ints(), null)).isEqualTo("""
+                    Method:   getSorted()
+                    Scenario: attribute -> getter, attribute sorted
+                    Input:    sorted = [2, 1]
+                    Expected: [2, 1]
+                    Actual:   [1, 2]
+                    (2 of 9 cases failed)""");
+            TestClassWrapper<Object> arrays =
+                    new TestClassWrapper<>("ArrayFixtures$Wrong", TestClassWrapper.PKG, "public", "static");
+            assertThat(failure(() -> arrays.testGetter(
+                    new AttributeWrapper<>(arrays, "counter", int[].class, "private final"),
+                    new MethodWrapper<>(arrays, "getCounter", int[].class, "public"))))
+                    .endsWith("Input:    counter = [1, 2]\nExpected: [1, 2]\nActual:   [2, 2]");
+        }
+
+        @Test
+        void getterThatReturnsACopyAndChangesTheAttributeFails() {
+            assertThat(fails("sortedAfter", int[].class, ints(), null)).isEqualTo("""
+                    Method:   getSortedAfter()
+                    Scenario: attribute -> getter, attribute sortedAfter
+                    Input:    sortedAfter = [2, 1]
+                    Expected: [2, 1]
+                    Actual:   [2, 1], but the getter changed the attribute to [1, 2]
+                    (1 of 9 cases failed)""");
+        }
+
+        @Test
+        void invalidValueThatChangesTheOldArrayIsNotRejected() {
+            assertThat(fails("cleared", int[].class, withInvalid(), NOT_NEGATIVE)).isEqualTo("""
+                    Method:   setCleared(int[])
+                    Scenario: setter -> attribute, attribute cleared
+                    Input:    setCleared([-1, 4])
+                    Expected: value rejected (unchanged [1, 2] or exception)
+                    Actual:   [0, 0]
+                    (4 of 12 cases failed)""");
+            LevenshteinSettings.reset();
+            LevenshteinSettings.setGettersSettersRequireSameObject(true);
+            assertThatThrownBy(() -> test("Wrong", "cleared", int[].class, withInvalid(), NOT_NEGATIVE))
+                    .hasMessageContaining("Wert abgelehnt (unverändert [1, 2] oder Ausnahme)")
+                    .hasMessageEndingWith("(4 von 12 Fällen fehlgeschlagen)");
+        }
+
+        /** The setter always writes into the same array; the block must not show the value of the last case. */
+        @Test
+        void failureShowsTheValuesOfItsOwnCase() {
+            assertThat(fails("ratios", double[].class, List.of(new double[]{1}, new double[]{2}), null))
+                    .contains("Expected: [1.0]\nActual:   [1.0001]\n");
+        }
+
+        /** Collections are not copied; an unmodifiable sample still shows a setter that changes it. */
+        @Test
+        void unmodifiableSampleListShowsAChangeInPlace() {
+            assertThat(fails("list", List.class, List.of(List.of(1, 2)), null))
+                    .contains("Input:    setList([1, 2])\nExpected: [1, 2]\nActual:   UnsupportedOperationException");
         }
     }
 

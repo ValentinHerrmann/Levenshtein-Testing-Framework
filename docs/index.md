@@ -35,9 +35,9 @@ Closest:	strat() (40 % of the name differs, up to 20 % counts as a typo)
   prefers a `StackOverflowError` or `OutOfMemoryError` (`Failure.isResourceError`)
 * **Partial points**: `Failure.caseGroupTestFactory` creates one test per group of cases, each with its own weight on
   Artemis, and `GradingOverview` writes a table of tests and points for the problem statement
-* **Getter/setter tests in one line**: `testGettersSetters` generates values, checks setter conditions and
-  compares arrays and `StringBuilder` texts by content; optionally also finds `isPrice()` or `price()` for
-  `getPrice()`
+* **Getter/setter tests in one line**: `testGettersSetters` generates values, checks setter conditions,
+  compares arrays and `StringBuilder` texts by content, and notices if they are changed in place; optionally also
+  finds `isPrice()` or `price()` for `getPrice()`
 * **Recursion, loops and streams**: require recursion or streams, forbid loops or streams, without running the
   student's code
 * **Independent tests**: objects without running a student constructor, test-owned method overrides and call

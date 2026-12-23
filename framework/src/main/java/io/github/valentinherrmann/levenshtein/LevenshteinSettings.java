@@ -155,6 +155,8 @@ public final class LevenshteinSettings {
      * {@code false} (default): equal content is enough ({@link java.util.Objects#deepEquals(Object, Object)}, and
      * the text of a {@link StringBuilder}), so a getter or setter may store or return a copy, e.g. of an array.
      * {@code true}: for reference values the very same object is required ({@code ==}), so a copy fails.
+     * In both cases the student code gets a copy of each array, {@link StringBuilder} and {@link StringBuffer} sample,
+     * whose content must be stored or returned unchanged.
      * Primitives, their wrappers, strings and enums are always compared by value.
      *
      * @param requireSameObject whether the same object is required for reference values
