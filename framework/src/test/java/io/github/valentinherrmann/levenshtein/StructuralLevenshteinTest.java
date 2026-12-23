@@ -10,6 +10,12 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
+import org.junit.platform.engine.TestDescriptor;
+import org.junit.platform.engine.discovery.DiscoverySelectors;
+import org.junit.platform.engine.support.descriptor.MethodSource;
+import org.junit.platform.engine.support.descriptor.UriSource;
+import org.junit.platform.testkit.engine.EngineTestKit;
 
 /**
  * Tests of the generated structural tests in {@link StructuralLevenshtein}.
@@ -176,5 +182,67 @@ class StructuralLevenshteinTest {
                 .structuralTestFactory(ONE_PER_MEMBER_CATEGORY, new Members()).stream()
                 .filter(t -> t.getDisplayName().startsWith("Attributes")).findFirst().orElseThrow();
         assertThatThrownBy(() -> execute(attributes)).hasMessageContaining("2 elements together (1 ");
+    }
+
+    /** One factory of each kind, run by {@link #reported(Class)}, not as a test class of its own. */
+    static class PositionFactory {
+        @TestFactory
+        List<DynamicTest> structure() {
+            return StructuralLevenshtein.structuralTestFactory(ONE_PER_MEMBER_CATEGORY, new Complete());
+        }
+    }
+
+    static class NameFactory {
+        @TestFactory
+        List<DynamicTest> structure() {
+            return StructuralLevenshtein.namedStructuralTestFactory(ONE_PER_MEMBER_CATEGORY, new Complete());
+        }
+    }
+
+    /** The generated tests as the build tools see them. */
+    private static List<TestDescriptor> reported(Class<?> testClass) {
+        return EngineTestKit.engine("junit-jupiter").selectors(DiscoverySelectors.selectClass(testClass)).execute()
+                .testEvents().succeeded().stream().map(event -> event.getTestDescriptor()).toList();
+    }
+
+    /** Artemis stores points and visibility by name, and running exercises use the newest release (#77). */
+    @Test
+    void reportedNamesOfRunningExercisesDoNotChange() {
+        for (StructuralLevenshtein.DetailLevel level : StructuralLevenshtein.DetailLevel.values()) {
+            assertThat(StructuralLevenshtein.structuralTestFactory(level, new Members()))
+                    .allSatisfy(test -> assertThat(test.getTestSourceUri()).isEmpty());
+            assertThat(StructuralLevenshtein.structuralTestFactory(level, false, new Members()))
+                    .allSatisfy(test -> assertThat(test.getTestSourceUri()).isEmpty());
+        }
+        List<TestDescriptor> tests = reported(PositionFactory.class);
+        // Surefire reports the legacy name if the source is a method, Gradle the display name
+        assertThat(tests).extracting(TestDescriptor::getLegacyReportingName)
+                .containsExactly("structure()[1]", "structure()[2]");
+        assertThat(tests).allSatisfy(test -> assertThat(test.getSource()).containsInstanceOf(MethodSource.class));
+        assertThat(tests).extracting(TestDescriptor::getDisplayName)
+                .containsExactly("Class[BaseFixtures$Modifiers]", "Attributes[BaseFixtures$Modifiers]");
+    }
+
+    @Test
+    void namedTestsAreReportedByNameInBothBuildTools() {
+        for (StructuralLevenshtein.DetailLevel level : StructuralLevenshtein.DetailLevel.values()) {
+            List<DynamicTest> named =
+                    StructuralLevenshtein.namedStructuralTestFactory(level, new Members(), new Complete(), new Complete());
+            assertThat(names(named)).isEqualTo(names(StructuralLevenshtein.structuralTestFactory(level,
+                    new Members(), new Complete(), new Complete()))).doesNotHaveDuplicates();
+        }
+        List<TestDescriptor> tests = reported(NameFactory.class);
+        // Surefire reports the display name if the source is neither a method nor a class
+        assertThat(tests).allSatisfy(test -> assertThat(test.getSource()).containsInstanceOf(UriSource.class));
+        assertThat(tests).extracting(TestDescriptor::getDisplayName)
+                .containsExactly("Class[BaseFixtures$Modifiers]", "Attributes[BaseFixtures$Modifiers]");
+    }
+
+    @Test
+    void namedTestsCheckTheirElements() throws Throwable {
+        List<DynamicTest> tests = StructuralLevenshtein.namedStructuralTestFactory(ONE_PER_MEMBER, new Members());
+        execute(tests.get(2));
+        assertThatThrownBy(() -> execute(tests.get(3)))
+                .isInstanceOf(AssertionError.class).hasMessageContaining("ghostAttribute");
     }
 }

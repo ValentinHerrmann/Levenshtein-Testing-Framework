@@ -113,7 +113,7 @@ import org.assertj.core.api.Assertions;
  *
  * <p>Additional coverage from other test classes:</p>
  * <ul>
- *   <li><b>Structural tests:</b> {@code structMethods[Driveable]} verifies start() and getSpeed() signatures</li>
+ *   <li><b>Structural tests:</b> {@code Methods[Driveable]} verifies start() and getSpeed() signatures</li>
  *   <li><b>Implementation tests:</b> {@link TestImpl} verifies Car implements interface correctly</li>
  * </ul>
  *

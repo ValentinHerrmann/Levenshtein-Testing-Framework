@@ -3,6 +3,7 @@ package io.github.valentinherrmann.levenshtein;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.DynamicTest;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,6 +17,13 @@ import java.util.Map;
  * tests is built), so every check runs under the supervision of the enclosing Ares test.</p>
  */
 public final class StructuralLevenshtein {
+
+    /**
+     * The test source of the {@link DynamicTest}s of {@link #namedStructuralTestFactory(DetailLevel, ClassWrapper[])}.
+     * Without one, JUnit uses the factory method as their source, and Surefire then reports them by position
+     * ({@code structure()[1]}) instead of by name.
+     */
+    private static final URI STRUCTURAL_TEST_SOURCE = URI.create("levenshtein:structural-test");
 
     private StructuralLevenshtein() {
     }
@@ -69,10 +77,35 @@ public final class StructuralLevenshtein {
     }
 
     /**
+     * Like {@link #structuralTestFactory(DetailLevel, ClassWrapper[])}, but Maven reports the tests under the same
+     * names as Gradle, e.g. {@code Methods[Car]} instead of {@code structure()[4]}. A name does not change when other
+     * classes are added.
+     *
+     * <p>Every name must be unique in the whole exercise, because Artemis scores a result with two tests of the same
+     * name with 0 (ignoring case). Within one call, a repeated name gets a {@code #2} suffix; so pass each class to
+     * only one call, and use {@link DetailLevel#ONE_FOR_EVERYTHING}, whose test is always named
+     * {@code Structural[all]}, in only one call.
+     * In an exercise that already uses {@code structuralTestFactory} with Maven, switching to this method renames the
+     * tests: Artemis then treats them as new tests without the points and visibility set before.</p>
+     *
+     * @param detailsLevel the level of detail for test organization
+     * @param classWrappers the class wrappers to generate tests for
+     * @return a list of DynamicTest objects ready to be used in a @TestFactory method
+     */
+    public static List<DynamicTest> namedStructuralTestFactory(DetailLevel detailsLevel,
+                                                               ClassWrapper<?>... classWrappers) {
+        return createTests(STRUCTURAL_TEST_SOURCE, detailsLevel, true, classWrappers);
+    }
+
+    /**
      * Factory method for creating dynamic structural tests based on class wrappers.
      * Generates JUnit DynamicTests organized according to the specified detail level, in a deterministic order.
      * Groups without wrappers (e.g. {@code Attributes[X]} for a class without attributes) get no test, because
      * such a test would always pass, also for an untouched template.
+     *
+     * <p>Gradle reports these tests by name ({@code Methods[Car]}), Maven by the factory method and the position
+     * ({@code structure()[4]}). Use {@link #namedStructuralTestFactory(DetailLevel, ClassWrapper[])} in new
+     * exercises. This method keeps the reported names, because Artemis stores points and visibility by name.</p>
      *
      * @param detailsLevel the level of detail for test organization
      * @param classWrappers the class wrappers to generate tests for
@@ -95,6 +128,13 @@ public final class StructuralLevenshtein {
      */
     public static List<DynamicTest> structuralTestFactory(DetailLevel detailsLevel, boolean skipEmpty,
                                                           ClassWrapper<?>... classWrappers) {
+        // no test source: a source would rename the tests of running exercises in Maven
+        return createTests(null, detailsLevel, skipEmpty, classWrappers);
+    }
+
+    /** @param source the test source of all tests, or {@code null} for the factory method (JUnit's default) */
+    private static List<DynamicTest> createTests(URI source, DetailLevel detailsLevel, boolean skipEmpty,
+                                                 ClassWrapper<?>... classWrappers) {
         Map<String,List<Wrapper<?>>> wrappers = new LinkedHashMap<>();
         switch (detailsLevel) {
             case ONE_FOR_EVERYTHING -> {
@@ -142,7 +182,7 @@ public final class StructuralLevenshtein {
             if (skipEmpty && group.isEmpty()) {
                 continue;
             }
-            tests.add(DynamicTest.dynamicTest(x.getKey(), () -> structuralTestTemplate(group)));
+            tests.add(DynamicTest.dynamicTest(x.getKey(), source, () -> structuralTestTemplate(group)));
         }
         return tests;
     }

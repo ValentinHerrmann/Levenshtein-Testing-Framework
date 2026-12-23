@@ -195,7 +195,7 @@ class CarTest {
     // Structure: Class[Car], Constructors[Car], Attributes[Car], Methods[Car]
     @TestFactory
     List<DynamicTest> structure() {
-        return StructuralLevenshtein.structuralTestFactory(
+        return StructuralLevenshtein.namedStructuralTestFactory(
                 DetailLevel.ONE_PER_MEMBER_CATEGORY, car);
     }
 

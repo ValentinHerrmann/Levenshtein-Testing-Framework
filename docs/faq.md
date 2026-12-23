@@ -120,6 +120,12 @@ They are ignored. Only an additional *interface* and additional *modifiers* are 
 `LevenshteinSettings.setRedeclaredAttributesDeviate(true)`, an
 [attribute declared again in the subclass](matching.md#an-attribute-declared-again-in-the-subclass).
 
+### Maven reports structural tests as `structure()[3]`
+
+The factory uses `structuralTestFactory`. With `namedStructuralTestFactory`, Maven reports the names that Gradle reports
+(`Methods[Car]`). In an exercise that is already on Artemis, this renames the tests; read
+[Structural tests by name with Maven](migration.md#structural-tests-by-name-with-maven) first.
+
 ### There is no `Attributes[...]` test for one of my classes
 
 A group without wrappers gets no structural test, because it would always pass. `structuralTestFactory(level,
