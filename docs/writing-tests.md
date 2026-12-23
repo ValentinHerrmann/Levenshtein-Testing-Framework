@@ -113,6 +113,9 @@ Pick the level that matches your grading granularity: each generated test is its
 Artemis, too). Gradle reports it with the name above, Maven's Surefire with the factory method and the position
 (`structure()[1]`, `structure()[2]`, ...), in the same order.
 
+* A test that checks more than one element starts its failure message with the number of correct ones
+  ("This test checks 7 elements together (5 of them correct) and passes only if all are correct."), so students
+  see why one wrong element fails the whole test.
 * The order is deterministic; duplicate names get a `#2` suffix instead of replacing each other.
 * A group without wrappers gets no test (e.g. no `Attributes[OpenAirStage]` for a subclass without own
   attributes), because it would always pass, also for an untouched template. `structuralTestFactory(level,
@@ -583,6 +586,9 @@ static {
     LevenshteinSettings.setUnexpectedModifiers(LevenshteinSettings.UnexpectedModifiers.DEVIATE);
     // a new default instance for every test (true, default) or one kept across tests (false)
     LevenshteinSettings.setNewDefaultObjectPerTest(true);
+    // explanation below "missing modifier: ...", default: none
+    LevenshteinSettings.setModifierHint(LevenshteinSettings.ElementKind.ATTRIBUTE, "private",
+            "Attributes are always private.");
 }
 ```
 
@@ -594,6 +600,7 @@ static {
 | `setGettersSettersRequireSameObject` | `false` | `testGettersSetters` compares by content, or requires the very same object |
 | `setNewDefaultObjectPerTest` | `true` | Every test starts with a new default instance (`getObj()`); `false` keeps it until `forceNew` is requested |
 | `setUnexpectedModifiers` | `DEVIATE` | `IGNORE` reports only an unexpected `static` of attributes and methods, and a missing expected `static` makes the element `MISSING`; see [Modifiers](matching.md#modifiers) |
+| `setModifierHint` | none | Explanation shown as `Hint: ...` below a missing modifier of a class, constructor, attribute or method. The text is shown as written (not translated) and not for unexpected modifiers; `null` or a blank text removes it. With `IGNORE` (below), an element without the expected `static` is reported as missing without a modifier line, so a hint for `static` does not appear |
 
 !!! warning "Set them before the first test"
     Set the settings in a static initializer or `@BeforeAll`, not in a test method or `@BeforeEach`:

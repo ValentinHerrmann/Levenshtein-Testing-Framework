@@ -416,7 +416,8 @@ public abstract class Wrapper<T>
      * for representing the two states.</p>
      * <p> For {@link Existence#EXACT} matches, shows expected (= actual) values.</p>
      * <p> For {@link Existence#DEVIATES}, shows both expected and actual values.</p>
-     * <p> For {@link Existence#MISSING}, shows what was expected.</p>
+     * <p> For {@link Existence#MISSING}, shows what was expected, with the closest name if nothing was found
+     * (see {@link #closestName()}), or the student's signature if only a type differs.</p>
      *
      * @return a formatted string describing the element's state
      */
@@ -429,12 +430,12 @@ public abstract class Wrapper<T>
                     getParentClassWrapper().name.expected, expectedToString(), actualToString()
             ) + modifierNotes();
             case MISSING -> foundWithOtherType()
-                    ? Messages.WRAPPER_DEVIATION.format(
+                    ? Messages.WRAPPER_OTHER_TYPE.format(
                             getParentClassWrapper().name.expected, expectedToString(), actualToString()
                     ) + Messages.TYPE_MISMATCH.get() + "\n" + modifierNotes()
                     : Messages.WRAPPER_MISSING.format(
                             getParentClassWrapper().name.expected, expectedToString()
-                    );
+                    ) + (name.actual == null ? closestName() : "");
             case UNCHECKED -> Messages.WRAPPER_UNCHECKED.format(
                     getParentClassWrapper().name.expected, expectedToString()
             );
@@ -445,7 +446,7 @@ public abstract class Wrapper<T>
      * Whether a {@link Existence#MISSING} element was found by its name, but a type does not match (attribute
      * type, return type or parameter types). It stays unusable (except for {@code testGettersSetters}, see
      * {@link GettersSettersTest}), but {@link #toString()} reports it as a deviation that shows the student's
-     * signature. Call it after the lookup.
+     * signature ({@link Messages#WRAPPER_OTHER_TYPE}). Call it after the lookup.
      *
      * @return true if the element exists with another type
      */
@@ -454,17 +455,53 @@ public abstract class Wrapper<T>
     }
 
     /**
-     * @return one line per kind of modifier deviation (missing, unexpected), or an empty string
+     * @return one line per kind of modifier deviation (missing with its hints, unexpected), or an empty string
      */
-    private String modifierNotes() {
+    String modifierNotes() {
+        // "interface" is no modifier to students: the expected and actual signature show it
+        List<String> missing = missingModifiers.stream().filter(m -> !m.equals("interface")).toList();
+        List<String> unexpected = unexpectedModifiers.stream().filter(m -> !m.equals("interface")).toList();
         StringBuilder notes = new StringBuilder();
-        if (!missingModifiers.isEmpty()) {
-            notes.append(Messages.MISSING_MODIFIERS.format(String.join(" ", missingModifiers))).append('\n');
+        if (!missing.isEmpty()) {
+            notes.append(Messages.MISSING_MODIFIERS.format(String.join(" ", missing))).append('\n');
+            for (String modifier : missing) {
+                String hint = LevenshteinSettings.getModifierHint(kind(), modifier);
+                if (hint != null) {
+                    notes.append(Messages.MODIFIER_HINT.format(hint)).append('\n');
+                }
+            }
         }
-        if (!unexpectedModifiers.isEmpty()) {
-            notes.append(Messages.UNEXPECTED_MODIFIERS.format(String.join(" ", unexpectedModifiers))).append('\n');
+        if (!unexpected.isEmpty()) {
+            notes.append(Messages.UNEXPECTED_MODIFIERS.format(String.join(" ", unexpected))).append('\n');
         }
         return notes.toString();
+    }
+
+    /**
+     * @return the kind of element, for the modifier hints; the default fits classes, the member wrappers override it
+     */
+    LevenshteinSettings.ElementKind kind() {
+        return LevenshteinSettings.ElementKind.CLASS;
+    }
+
+    /** Up to this deviation (percent) the closest name is shown for an element that was not found. */
+    static final int CLOSEST_NAME_LIMIT = 50;
+
+    /**
+     * @return a line with the closest name in the student's class for an element that was not found, or an empty
+     *         string
+     */
+    String closestName() {
+        return "";
+    }
+
+    /**
+     * @return the line {@link Messages#CLOSEST_NAME} for the shown element with the given name
+     */
+    String closestNameLine(String shown, String actualName, int threshold) {
+        // never rounded down to the threshold
+        int percent = (int) Math.ceil(Utils.levenshteinDistancePercent(name.expected, actualName));
+        return Messages.CLOSEST_NAME.format(shown, percent, threshold) + "\n";
     }
 
     /**

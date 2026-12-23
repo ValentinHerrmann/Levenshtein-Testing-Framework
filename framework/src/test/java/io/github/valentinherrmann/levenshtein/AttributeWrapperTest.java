@@ -9,6 +9,7 @@ import io.github.valentinherrmann.levenshtein.fixtures.TypeFixtures;
 import io.github.valentinherrmann.levenshtein.fixtures.BaseFixtures;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -173,6 +174,49 @@ class AttributeWrapperTest {
         }
 
         @Test
+        void reportsSayWhatTheVerdictMeans() {
+            LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+            assertThat(attribute(modifiers, "publicFeld", int.class, "public")).hasToString("""
+                    ⚠️ DEVIATION in BaseFixtures$Modifiers ⚠️
+                    The structural test fails because of this. Other tests that need this element use the actual element.
+                    Expect:\tpublic int publicFeld
+                    Actual:\tpublic int publicField
+                    """);
+            assertThat(attribute(modifiers, "text", int.class, "private")).hasToString("""
+                    ⚠️ DEVIATION in BaseFixtures$Modifiers ⚠️
+                    The structural test fails because of this.
+                    Expect:\tprivate int text
+                    Actual:\tprivate String text
+                    type does not match: tests that need the expected type fail
+                    """);
+            assertThat(attribute(modifiers, "ghostAttribute", int.class, "public")).hasToString("""
+                    ❌ MISSING in BaseFixtures$Modifiers ❌
+                    Other tests that need this element fail as well.
+                    Expect:\tpublic int ghostAttribute
+                    """);
+
+            LevenshteinSettings.setLanguage(LevenshteinSettings.Language.DEUTSCH);
+            assertThat(attribute(modifiers, "publicFeld", int.class, "public")).hasToString("""
+                    ⚠️ ABWEICHUNG in BaseFixtures$Modifiers ⚠️
+                    Deshalb schlägt der Struktur-Test fehl. Andere Tests, die dieses Element brauchen, verwenden das tatsächliche Element.
+                    Erwartet:\tpublic int publicFeld
+                    Tatsächlich:\tpublic int publicField
+                    """);
+            assertThat(attribute(modifiers, "text", int.class, "private")).hasToString("""
+                    ⚠️ ABWEICHUNG in BaseFixtures$Modifiers ⚠️
+                    Deshalb schlägt der Struktur-Test fehl.
+                    Erwartet:\tprivate int text
+                    Tatsächlich:\tprivate String text
+                    Typ passt nicht: Tests, die den erwarteten Typ brauchen, schlagen fehl
+                    """);
+            assertThat(attribute(modifiers, "ghostAttribute", int.class, "public")).hasToString("""
+                    ❌ FEHLT in BaseFixtures$Modifiers ❌
+                    Auch andere Tests, die dieses Element brauchen, schlagen fehl.
+                    Erwartet:\tpublic int ghostAttribute
+                    """);
+        }
+
+        @Test
         void syntheticFieldsAreNoCandidates() {
             TestClassWrapper<Object> inner = TestClassWrapper.base("Inner", "public");
             // the reference to the enclosing instance is the synthetic field this$0
@@ -198,6 +242,109 @@ class AttributeWrapperTest {
             // without the other wrapper, the tie is broken by name: "counter" < "countr"
             TestClassWrapper<Object> alone = TestClassWrapper.base("Similar", "public", "static");
             assertThat(attribute(alone, "countrr", int.class, "private").getActualName()).isEqualTo("counter");
+        }
+    }
+
+    @Nested
+    class ClosestName {
+
+        private final TestClassWrapper<Object> stock = feedback("Stock");
+
+        private TestClassWrapper<Object> feedback(String name) {
+            return new TestClassWrapper<>("FeedbackFixtures$" + name, TestClassWrapper.PKG, "public", "static");
+        }
+
+        private <V> String report(ClassWrapper<Object> parent, String name, Class<V> type) {
+            return attribute(parent, name, type, "private").toString();
+        }
+
+        @BeforeEach
+        void english() {
+            LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+        }
+
+        @Test
+        void closestNameIsShown() {
+            assertThat(report(stock, "counter", int.class)).isEqualTo("""
+                    ❌ MISSING in FeedbackFixtures$Stock ❌
+                    Other tests that need this element fail as well.
+                    Expect:\tprivate int counter
+                    Closest:\tcount (29 % of the name differs, up to 20 % counts as a typo)
+                    """);
+        }
+
+        @Test
+        void limitIsInclusive() {
+            assertThat(report(stock, "name", String.class))
+                    .endsWith("Closest:\tnote (50 % of the name differs, up to 20 % counts as a typo)\n");
+            assertThat(report(stock, "label", String.class)).contains("MISSING").doesNotContain("Closest");
+        }
+
+        @Test
+        void otherTypeIsNotShown() {
+            assertThat(report(stock, "counter", boolean.class)).contains("MISSING").doesNotContain("Closest");
+        }
+
+        /** Two expected attributes for the only one of the student: {@code counts} finds {@code count}. */
+        static class Counters extends TestClassWrapper<Object> {
+            final AttributeWrapper<Object, Integer> counter = new AttributeWrapper<>(this, "counter", int.class, "private");
+            final AttributeWrapper<Object, Integer> counts = new AttributeWrapper<>(this, "counts", int.class, "private");
+
+            Counters() {
+                super("FeedbackFixtures$Single", PKG, "public", "static");
+            }
+        }
+
+        @Test
+        void attributeOfAnotherWrapperIsNotShown() {
+            Counters both = new Counters();
+            assertThat(both.counter.toString()).contains("MISSING").doesNotContain("Closest");
+            assertThat(both.counts.getActualName()).isEqualTo("count");
+            assertThat(report(feedback("Single"), "counter", int.class)).contains("Closest:\tcount (29 %");
+        }
+
+        /** Two expected attributes with unrelated names: neither hides a name from the other. */
+        static class Unrelated extends TestClassWrapper<Object> {
+            final AttributeWrapper<Object, Integer> counter = new AttributeWrapper<>(this, "counter", int.class, "private");
+            final AttributeWrapper<Object, String> other = new AttributeWrapper<>(this, "note", String.class, "private");
+
+            Unrelated() {
+                super("FeedbackFixtures$Stock", PKG, "public", "static");
+            }
+        }
+
+        @Test
+        void otherWrappersOnlyHideNamesTheyAccept() {
+            assertThat(new Unrelated().counter.toString()).contains("Closest:\tcount (29 %");
+        }
+
+        @Test
+        void smallerDistanceWinsOverTheAlphabet() {
+            assertThat(report(stock, "countxyle", int.class)).contains("Closest:\tcountable (23 %");
+        }
+
+        @Test
+        void foundElementWithoutStaticHasNoClosestName() {
+            LevenshteinSettings.setUnexpectedModifiers(LevenshteinSettings.UnexpectedModifiers.IGNORE);
+            assertThat(attribute(stock, "count", int.class, "private", "static").toString())
+                    .contains("MISSING").doesNotContain("Closest");
+        }
+
+        @Test
+        void thresholdIsShown() {
+            LevenshteinSettings.setLanguage(LevenshteinSettings.Language.DEUTSCH);
+            LevenshteinSettings.setAttributeNameDeviationThreshold(10);
+            assertThat(report(stock, "counter", int.class)).endsWith(
+                    "Am ähnlichsten:\tcount (29 % des Namens weichen ab, bis 10 % gelten als Tippfehler)\n");
+        }
+
+        @Test
+        void missingClassOrTypeHasNoClosestName() {
+            TestClassWrapper<Object> ghost = feedback("DoesNotExistAtAll");
+            assertThat(report(ghost, "counter", int.class)).contains("MISSING").doesNotContain("Closest");
+            AttributeWrapper<Object, Object> typed =
+                    new AttributeWrapper<>(stock, "counter", ghost, "private");
+            assertThat(typed.toString()).contains("MISSING").doesNotContain("Closest");
         }
     }
 

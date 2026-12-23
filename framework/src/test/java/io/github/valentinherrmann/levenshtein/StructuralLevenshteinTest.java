@@ -115,4 +115,66 @@ class StructuralLevenshteinTest {
                 .hasMessageContaining("MISSING")
                 .hasMessageContaining("ghostAttribute");
     }
+
+    private static String message(List<? extends Wrapper<?>> wrappers) {
+        return org.junit.jupiter.api.Assertions.assertThrows(AssertionError.class,
+                () -> StructuralLevenshtein.structuralTestTemplate(wrappers)).getMessage();
+    }
+
+    private static AttributeWrapper<Object, Integer> field(TestClassWrapper<Object> parent, String name) {
+        return new AttributeWrapper<>(parent, name, int.class, "public");
+    }
+
+    @Test
+    void groupsSayHowManyElementsAreCorrect() {
+        LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+        TestClassWrapper<Object> parent = TestClassWrapper.base("Modifiers", "public", "static");
+        List<AttributeWrapper<Object, Integer>> group =
+                List.of(field(parent, "publicField"), field(parent, "publicFeld"), field(parent, "ghostAttribute"));
+        assertThat(message(group)).startsWith(
+                "\nThis test checks 3 elements together (1 of them correct) and passes only if all are correct.\n\n⚠️");
+        LevenshteinSettings.setLanguage(LevenshteinSettings.Language.DEUTSCH);
+        assertThat(message(group)).startsWith("\nDieser Test prüft 3 Elemente gemeinsam (1 davon korrekt) und besteht "
+                + "nur, wenn alle korrekt sind.\n\n⚠️");
+    }
+
+    @Test
+    void hintIsShownAsWritten() {
+        LevenshteinSettings.setModifierHint(LevenshteinSettings.ElementKind.ATTRIBUTE, "private", "50% %n %s");
+        TestClassWrapper<Object> parent = TestClassWrapper.base("Modifiers", "public", "static");
+        AttributeWrapper<Object, Integer> field = new AttributeWrapper<>(parent, "publicField", int.class, "private");
+        assertThat(message(List.of(field))).contains(": 50% %n %s\n");
+    }
+
+    @Test
+    void singleElementHasNoGroupLine() {
+        LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+        TestClassWrapper<Object> parent = TestClassWrapper.base("Modifiers", "public", "static");
+        assertThat(message(List.of(field(parent, "publicFeld")))).startsWith("\n⚠️").doesNotContain("together");
+        DynamicTest ghost = StructuralLevenshtein.structuralTestFactory(ONE_PER_MEMBER, new Members()).get(3);
+        assertThatThrownBy(() -> execute(ghost))
+                .hasMessageContaining("ghostAttribute").hasMessageNotContaining("together");
+    }
+
+    @Test
+    void failedChecksAreNotCorrect() {
+        LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+        TestClassWrapper<Object> parent = TestClassWrapper.base("Modifiers", "public", "static");
+        AttributeWrapper<Object, Object> broken = new AttributeWrapper<>(parent, "publicField",
+                (java.util.function.Supplier<ClassWrapper<Object>>) () -> null, "public");
+        assertThat(message(List.of(field(parent, "publicField"), broken)))
+                .contains("2 elements together (1 of them correct)")
+                .contains("could not be checked");
+    }
+
+    @Test
+    void everyDetailLevelWithGroupsHasTheLine() {
+        LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+        DynamicTest perClass = StructuralLevenshtein.structuralTestFactory(ONE_PER_CLASS, new Members()).getFirst();
+        assertThatThrownBy(() -> execute(perClass)).hasMessageContaining("5 elements together (4 ");
+        DynamicTest attributes = StructuralLevenshtein
+                .structuralTestFactory(ONE_PER_MEMBER_CATEGORY, new Members()).stream()
+                .filter(t -> t.getDisplayName().startsWith("Attributes")).findFirst().orElseThrow();
+        assertThatThrownBy(() -> execute(attributes)).hasMessageContaining("2 elements together (1 ");
+    }
 }

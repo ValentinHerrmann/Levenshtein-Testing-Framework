@@ -39,6 +39,8 @@ public final class StructuralLevenshtein {
      * Collects all wrappers with MISSING or DEVIATES states and fails if any are found.
      * Only a wrapper that was checked and matches exactly passes: a wrapper whose check itself fails unexpectedly,
      * or that is still unchecked afterwards, is reported instead of passing or aborting the whole test.
+     * If more than one wrapper is checked, the message starts with the number of correct ones
+     * ({@link Messages#GROUP_VERDICT}).
      *
      * @param wrappers the list of wrappers to verify
      */
@@ -56,7 +58,14 @@ public final class StructuralLevenshtein {
                         wrap.expectedToString(), Invocations.describe(t)));
             }
         }
-        Assertions.assertThat(msg).withFailMessage("\n"+String.join("\n", msg)+"\n").isEmpty();
+        if (wrappers.size() > 1 && !msg.isEmpty()) {
+            // first: a long message may be cut at its end; every incorrect wrapper added exactly one entry
+            msg.addFirst(Messages.GROUP_VERDICT.format(wrappers.size(), wrappers.size() - msg.size()) + "\n");
+        }
+        if (!msg.isEmpty()) {
+            // not withFailMessage: it would turn "%n" of a hint or of student text into a line break
+            Assertions.fail("\n"+String.join("\n", msg)+"\n");
+        }
     }
 
     /**

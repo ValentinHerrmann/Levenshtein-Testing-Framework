@@ -504,4 +504,238 @@ class MethodWrapperTest {
                 .endsWith("Actual:   IllegalStateException: cleared");
         assertThat(values).containsExactly(1, 2);
     }
+
+    private W<Object> feedback(String name) {
+        return new W<>("FeedbackFixtures$" + name, "public", "static");
+    }
+
+    private <R> MethodWrapper<Object, R> expect(W<Object> parent, String name, Class<R> type, Class<?>... params) {
+        LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+        return new MethodWrapper<>(parent, name, type, params, "public");
+    }
+
+    private static String closest(String shown, int percent) {
+        return "Closest:\t" + shown + " (" + percent + " % of the name differs, up to 20 % counts as a typo)\n";
+    }
+
+    /** A missing getter beside its setter. */
+    static class Open extends W<Object> {
+        final MethodWrapper<Object, Boolean> isOpen = new MethodWrapper<>(this, "isOpen", boolean.class, "public");
+        final MethodWrapper<Object, Void> setOpen =
+                new MethodWrapper<>(this, "setOpen", void.class, new Class<?>[]{boolean.class}, "public");
+
+        Open() {
+            super("FeedbackFixtures$Stock", "public", "static");
+        }
+    }
+
+    @Test
+    void closestMethodIsShown() {
+        W<Object> stock = feedback("Stock");
+        assertThat(expect(stock, "getPrice", double.class)).hasToString("""
+                ❌ MISSING in FeedbackFixtures$Stock ❌
+                Other tests that need this element fail as well.
+                Expect:\tpublic double getPrice()
+                """ + closest("isPrice()", 38));
+        assertThat(expect(stock, "loading", int.class).toString()).endsWith(closest("loadA()", 43));
+
+        assertThat(new Open().isOpen.toString()).endsWith(closest("getOpen()", 43));
+    }
+
+    @Test
+    void closestMethodNeedsTheTypes() {
+        W<Object> stock = feedback("Stock");
+        assertThat(expect(stock, "getPrice", String.class).toString()).contains("MISSING").doesNotContain("Closest");
+        assertThat(expect(stock, "takePrice", double.class, String.class).toString())
+                .contains("MISSING").doesNotContain("Closest");
+    }
+
+    @Test
+    void missingClassOrReturnTypeHasNoClosestName() {
+        assertThat(expect(feedback("DoesNotExistAtAll"), "getPrice", double.class).toString())
+                .contains("MISSING").doesNotContain("Closest");
+        MethodWrapper<Object, Object> typed =
+                new MethodWrapper<>(feedback("Stock"), "loading", feedback("DoesNotExistAtAll"), "public");
+        assertThat(typed.toString()).doesNotContain("Closest").doesNotContain("Am ähnlichsten");
+    }
+
+    /** Two expected getters for the only one of the student: {@code getMinSpeeds} finds {@code getMinSpeed}. */
+    static class Speeds extends W<Object> {
+        final MethodWrapper<Object, Integer> speed = new MethodWrapper<>(this, "getSpeed", int.class, "public");
+        final MethodWrapper<Object, Integer> minSpeeds = new MethodWrapper<>(this, "getMinSpeeds", int.class, "public");
+
+        Speeds() {
+            super("FeedbackFixtures$Single", "public", "static");
+        }
+    }
+
+    /** Two expected setters with similar names: {@code setLimit(int)} finds the student's {@code setLimit(long)}. */
+    static class Limits extends W<Object> {
+        final MethodWrapper<Object, Void> limits =
+                new MethodWrapper<>(this, "setLimits", void.class, new Class<?>[]{String.class}, "public");
+        final MethodWrapper<Object, Void> limit =
+                new MethodWrapper<>(this, "setLimit", void.class, new Class<?>[]{int.class}, "public");
+
+        Limits() {
+            super("FeedbackFixtures$Single", "public", "static");
+        }
+    }
+
+    /** Two expected methods with unrelated names and the same parameters. */
+    static class Unrelated extends W<Object> {
+        final MethodWrapper<Object, Double> price = new MethodWrapper<>(this, "getPrice", double.class, "public");
+        final MethodWrapper<Object, Double> other = new MethodWrapper<>(this, "weight", double.class, "public");
+
+        Unrelated() {
+            super("FeedbackFixtures$Stock", "public", "static");
+        }
+    }
+
+    @Test
+    void otherMethodWrappersOnlyHideNamesTheyAccept() {
+        LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+        assertThat(new Unrelated().price.toString()).endsWith(closest("isPrice()", 38));
+    }
+
+    @Test
+    void closestMethodHasTheSmallestDistanceWithinTheLimit() {
+        W<Object> stock = feedback("Stock");
+        assertThat(expect(stock, "loadingB", int.class).toString()).endsWith(closest("loadB()", 38));
+        assertThat(expect(stock, "somethingElse", int.class).toString())
+                .contains("MISSING").doesNotContain("Closest");
+    }
+
+    @Test
+    void syntheticMethodsAreNoCandidates() {
+        // javac names the lambda in loadA "lambda$loadA$0"
+        assertThat(expect(feedback("Stock"), "lambda$loadA$1", void.class).actualMethod()).isNull();
+    }
+
+    /** Two setters with similar names: the student's {@code setLimit(String)} also fits {@code setLimits}. */
+    static class SimilarSetters extends W<Object> {
+        final MethodWrapper<Object, Void> limit =
+                new MethodWrapper<>(this, "setLimit", void.class, new Class<?>[]{int.class}, "public");
+        final MethodWrapper<Object, Void> limits =
+                new MethodWrapper<>(this, "setLimits", void.class, new Class<?>[]{String.class}, "public");
+
+        SimilarSetters() {
+            super("FeedbackFixtures$Texts", "public", "static");
+        }
+    }
+
+    /** Two overloads; the student's {@code setLimit(long)} only fits the first. */
+    static class Overloads extends W<Object> {
+        final MethodWrapper<Object, Void> number =
+                new MethodWrapper<>(this, "setLimit", void.class, new Class<?>[]{int.class}, "public");
+        final MethodWrapper<Object, Void> text =
+                new MethodWrapper<>(this, "setLimit", void.class, new Class<?>[]{String.class}, "public");
+
+        Overloads() {
+            super("FeedbackFixtures$Single", "public", "static");
+        }
+    }
+
+    @Test
+    void exactNameWithAnotherTypeIsShownAlthoughATypoWouldFitAnotherWrapper() {
+        LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+        assertThat(new SimilarSetters().limit.toString()).startsWith("⚠️ DEVIATION").contains("setLimit(String)");
+    }
+
+    /** Two overloads that both do not fit the student's {@code setLimit(long)}. */
+    static class OtherOverloads extends W<Object> {
+        final MethodWrapper<Object, Void> flag =
+                new MethodWrapper<>(this, "setLimit", void.class, new Class<?>[]{boolean.class}, "public");
+        final MethodWrapper<Object, Void> text =
+                new MethodWrapper<>(this, "setLimit", void.class, new Class<?>[]{String.class}, "public");
+
+        OtherOverloads() {
+            super("FeedbackFixtures$Single", "public", "static");
+        }
+    }
+
+    @Test
+    void otherTypeIsShownIfNoOverloadFits() {
+        LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+        assertThat(new OtherOverloads().text.toString()).startsWith("⚠️ DEVIATION").contains("setLimit(long)");
+    }
+
+    /** {@code setItem} is expected with another parameter than the student's. */
+    static class Items extends W<Object> {
+        final MethodWrapper<Object, Void> add =
+                new MethodWrapper<>(this, "addItem", void.class, new Class<?>[]{String.class}, "public");
+        final MethodWrapper<Object, Void> set =
+                new MethodWrapper<>(this, "setItem", void.class, new Class<?>[]{boolean.class}, "public");
+
+        Items() {
+            super("FeedbackFixtures$Items", "public", "static");
+        }
+    }
+
+    static class MinMax extends W<Object> {
+        final MethodWrapper<Object, Void> min =
+                new MethodWrapper<>(this, "setMinSpeed", void.class, new Class<?>[]{int.class}, "public");
+        final MethodWrapper<Object, Void> max =
+                new MethodWrapper<>(this, "setMaxSpeed", void.class, new Class<?>[]{int.class}, "public");
+
+        MinMax() {
+            super("FeedbackFixtures$MaxOnly", "public", "static");
+        }
+    }
+
+    @Test
+    void typoNameWithAnotherTypeIsShownIfNoOtherWrapperClaimsIt() {
+        assertThat(expect(feedback("TypoSetter"), "setPrice", void.class, double.class).toString())
+                .startsWith("⚠️ DEVIATION").contains("setPrise(String)");
+    }
+
+    @Test
+    void methodNamedByAnotherWrapperIsNotTheClosestName() {
+        LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+        assertThat(new Items().add.toString()).startsWith("❌ MISSING").doesNotContain("setItem");
+    }
+
+    @Test
+    void methodNamedByAnotherWrapperIsNotShownAsAnotherType() {
+        LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+        MinMax both = new MinMax();
+        assertThat(both.min.toString()).startsWith("❌ MISSING").doesNotContain("setMaxSpeed(");
+        assertThat(both.max.toString()).startsWith("⚠️ DEVIATION").contains("setMaxSpeed(String)");
+    }
+
+    @Test
+    void methodOfAnOverloadIsNotShownAsAnotherType() {
+        LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+        assertThat(new Overloads().text.toString()).startsWith("❌ MISSING").doesNotContain("setLimit(long)");
+    }
+
+    @Test
+    void methodOfAnotherWrapperIsNotShown() {
+        LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+        assertThat(new Speeds().speed.toString()).contains("MISSING").doesNotContain("Closest");
+        assertThat(expect(feedback("Single"), "getSpeed", int.class).toString())
+                .endsWith(closest("getMinSpeed()", 28));
+    }
+
+    @Test
+    void closestMethodShowsItsParameters() {
+        assertThat(expect(feedback("Stock"), "adjustPrice", void.class, double.class).toString())
+                .endsWith(closest("setPrice(double)", 46));
+    }
+
+    @Test
+    void methodWithAnotherParameterCountIsOnlyShownForTheExactName() {
+        W<Object> stock = feedback("Stock");
+        assertThat(expect(stock, "getPrice", double.class).toString())
+                .startsWith("❌ MISSING").doesNotContain("setPrice");
+        assertThat(expect(stock, "isPrice", double.class, int.class).toString())
+                .startsWith("⚠️ DEVIATION").contains("Actual:\tpublic double isPrice()\n");
+    }
+
+    @Test
+    void otherTypeOfAnotherWrapperIsNotShown() {
+        LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+        Limits both = new Limits();
+        assertThat(both.limit.actualMethod()).isNotNull();
+        assertThat(both.limits.toString()).startsWith("❌ MISSING").doesNotContain("setLimit(long)");
+    }
 }

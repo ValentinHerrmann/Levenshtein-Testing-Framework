@@ -155,23 +155,29 @@ final class GettersSettersTest {
         if (method == null) {
             return true;
         }
-        method.ensureChecked();
         MethodWrapper<?, ?> other = method.expecting(type);
         boolean getter = method.getParamTypes().length == 0;
-        return method.foundWithOtherType() && other.getOverallExistence() != WrapperProperty.Existence.MISSING
+        // not method.foundWithOtherType(): that decides what the report shows, which is stricter
+        return method.getOverallExistence() == WrapperProperty.Existence.MISSING
+                && other.getOverallExistence() != WrapperProperty.Existence.MISSING
                 && (getter ? other.actualReturnType() : other.getActualParamTypes()[0]) == type
                 && !isExpectedElsewhere(other);
     }
 
     /**
-     * @return whether the found method has another name than expected, and another method wrapper of the class
-     *         expects that name with as many parameters (e.g. {@code setMinSpeed} found for {@code setMaxSpeed})
+     * @return whether another method wrapper of the class expects the found method: its name with as many parameters
+     *         (e.g. {@code setMinSpeed} found for {@code setMaxSpeed}), or exactly this overload of a setter
+     *         ({@code setPrice(String)} found for {@code setPrice(double)})
      */
     private static boolean isExpectedElsewhere(MethodWrapper<?, ?> method) {
         String found = method.getActualName();
-        return !found.equals(method.getExpectedName()) && method.getParentClassWrapper().getMethodWrappers().stream()
-                .anyMatch(w -> w instanceof MethodWrapper<?, ?> m && found.equals(m.getExpectedName())
-                        && m.getParamTypes().length == method.getParamTypes().length);
+        boolean otherName = !found.equals(method.getExpectedName());
+        boolean setter = method.getParamTypes().length > 0;
+        String signature = MethodWrapper.signatureKey(method.actualMethod());
+        return method.getParentClassWrapper().getMethodWrappers().stream()
+                .anyMatch(w -> w instanceof MethodWrapper<?, ?> m
+                        && (otherName && found.equals(m.getExpectedName()) && m.getParamTypes().length == method.getParamTypes().length
+                            || setter && signature.equals(m.expectedSignatureKey())));
     }
 
     /**

@@ -117,6 +117,21 @@ Most entries only change student-facing texts; the first five can change results
   [Partial points with case groups](writing-tests.md#partial-points-with-case-groups).
 * **New: grading overview** (#57): `GradingOverview.markdown` writes a table of tasks, tests and points for the
   problem statement. See [Grading overview for students](writing-tests.md#grading-overview-for-students).
+* **Clearer structural reports** (#55). Verdicts and scores do not change; tests that assert on message texts
+  need updating.
+  * The second line of a `DEVIATION` or `MISSING` report says what it means for the other tests, instead of "If
+    possible actual will be used for further testing." The report of another type only says that the structural
+    test fails.
+  * A structural test that checks more than one element starts with "This test checks n elements together (m
+    of them correct) and passes only if all are correct.".
+  * A missing attribute or method is reported with the closest name in the student's class, see
+    [The closest name of a missing element](matching.md#the-closest-name-of-a-missing-element).
+  * The report of a class has lines for missing and unexpected modifiers, too (`interface` is left to the
+    `Expect:` and `Actual:` lines).
+  * `LevenshteinSettings.setModifierHint` adds your explanation below "missing modifier: ...", see
+    [Configuration](writing-tests.md#configuration).
+  * A method with another name and another number of parameters, or one that belongs to another wrapper, is
+    reported as `MISSING`, no longer as a `DEVIATION` with another type (e.g. a setter for a missing getter).
 
 ## Upgrading to 2026.11.1
 

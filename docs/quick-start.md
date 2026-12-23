@@ -27,15 +27,19 @@ with deviating types, modifiers, parameters and inheritance, some of them combin
 ```
 
 ```text
+Dieser Test prüft 4 Elemente gemeinsam (3 davon korrekt) und besteht nur, wenn alle korrekt sind.
+
 ⚠️ ABWEICHUNG in AbstractVehicle ⚠️
-Falls möglich wird der tatsächliche Wert für weitere Tests verwendet.
+Deshalb schlägt der Struktur-Test fehl. Andere Tests, die dieses Element brauchen, verwenden das tatsächliche Element.
 Erwartet:	public int getYear()
 Tatsächlich:	protected long getYear()
 fehlender Modifikator: public
 
-❌ FEHLT ❌ im Paket io.github.valentinherrmann.example.vehicles
+⚠️ ABWEICHUNG ⚠️ im Paket io.github.valentinherrmann.example.vehicles
+Deshalb schlägt der Struktur-Test fehl. Andere Tests, die diese Klasse brauchen, verwenden die tatsächliche Klasse.
 Erwartet:	public class Car extends AbstractVehicle implements Driveable
 Tatsächlich:	public class Car extends AbstractVehicle
+fehlendes Interface: Driveable
 
 Methode:     setPrice(double)
 Szenario:    Setter -> Attribut, Attribut price

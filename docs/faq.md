@@ -61,6 +61,18 @@ methods.
 
 Intended: the element `DEVIATES`. The student loses the structural point, not the behavioural ones.
 
+### A structural test fails although only one element is wrong
+
+A test that checks several elements (every [detail level](writing-tests.md#structural-tests) but
+`ONE_PER_MEMBER` can generate one) passes only if all of them are correct; its message starts with the number of
+correct ones. Choose `DetailLevel.ONE_PER_MEMBER` for one test per element.
+
+### How do I explain the modifiers of my course?
+
+Set a hint per kind of element and modifier, e.g.
+`LevenshteinSettings.setModifierHint(ElementKind.ATTRIBUTE, "private", "Attributes are always private.");`. The
+report shows it below "missing modifier: private". See [Configuration](writing-tests.md#configuration).
+
 ### A structural test fails with "unexpected modifier: ..."
 
 The student's element has a modifier your wrapper does not list, e.g. `static` on an attribute or `final` on a

@@ -5,6 +5,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -54,8 +55,9 @@ public class MethodWrapper<T, R> extends Wrapper<T>
     private Method method;
 
     /**
-     * A method with the expected name (within the threshold) whose parameter types do not match, if
-     * {@link #method} is missing: only shown in {@link #toString()}, never used.
+     * A method with the expected name (within the threshold; otherwise also the expected number of parameters)
+     * whose parameter types do not match, if {@link #method} is missing: only shown in {@link #toString()}, never
+     * used. A method that another wrapper accepts is not taken, unless only this one expects exactly its name.
      */
     private Method otherTypes;
 
@@ -263,22 +265,17 @@ public class MethodWrapper<T, R> extends Wrapper<T>
      * Finds the closest method (by Levenshtein distance, ties broken by name) with matching parameters.
      * Synthetic and bridge methods are ignored, as are methods that another wrapper of the same class
      * expects exactly (so e.g. a missing {@code getMaxSpeed()} cannot take {@code getMinSpeed()}). With an array of
-     * the other element type or a more general parameter, a method is also ignored if another wrapper expects its name.
+     * the other element type or a more general parameter, a method is also ignored if another wrapper expects its
+     * name. If none matches, a method with other parameters is only remembered for the report, see
+     * {@link #otherTypes}.
      */
     private void findClosestCandidate(Class<T> clazz) {
         Set<String> claimedByOthers = getParentClassWrapper().getMethodWrappers().stream()
                 .filter(w -> w != this && w instanceof MethodWrapper<?, ?>)
                 .map(w -> ((MethodWrapper<?, ?>) w).expectedSignatureKey())
                 .collect(Collectors.toSet());
-        Method[] declared;
-        try {
-            declared = clazz.getDeclaredMethods();
-        }
-        catch (LinkageError e) {
-            return;
-        }
-        Method best = Arrays.stream(declared)
-                .filter(m -> !m.isSynthetic() && !m.isBridge())
+        List<Method> declared = declaredMethods(clazz);
+        Method best = declared.stream()
                 .filter(m -> !claimedByOthers.contains(signatureKey(m)))
                 .filter(m -> parametersMatch(m.getParameterTypes()) != MISSING)
                 .filter(m -> parameterDeviation(m.getParameterTypes()) < BOXED_ARRAY_SCORE || !belongsToOther(m))
@@ -290,9 +287,10 @@ public class MethodWrapper<T, R> extends Wrapper<T>
                         .thenComparing(Method::getName))
                 .orElse(null);
         if (best == null) {
-            otherTypes = Arrays.stream(declared)
-                    .filter(m -> !m.isSynthetic() && !m.isBridge())
-                    .filter(m -> !claimedByOthers.contains(signatureKey(m)))
+            otherTypes = declared.stream()
+                    .filter(m -> !belongsToAnotherWrapper(m))
+                    // e.g. a setter is not the getter with another type
+                    .filter(m -> m.getName().equals(name.expected) || m.getParameterCount() == paramTypes.length)
                     .filter(m -> isNameWithinDeviation(name.expected, m.getName(), LevenshteinSettings.getMethodNameDeviationThreshold()))
                     .min(Comparator.<Method>comparingInt(m -> levenshteinDistance(name.expected, m.getName()))
                             .thenComparingInt(m -> Math.abs(m.getParameterCount() - paramTypes.length))
@@ -315,6 +313,71 @@ public class MethodWrapper<T, R> extends Wrapper<T>
         return !m.getName().equals(name.expected) && getParentClassWrapper().getMethodWrappers().stream()
                 .anyMatch(w -> w instanceof MethodWrapper<?, ?> other && m.getName().equals(other.name.expected)
                         && Utils.parameterDeviation(other.getParamTypes(), m.getParameterTypes()) >= 0);
+    }
+
+    /** @return the methods declared by the class without synthetic and bridge ones; empty if not loadable */
+    private static List<Method> declaredMethods(Class<?> clazz) {
+        try {
+            return Arrays.stream(clazz.getDeclaredMethods()).filter(m -> !m.isSynthetic() && !m.isBridge()).toList();
+        }
+        catch (LinkageError e) {
+            return List.of();
+        }
+    }
+
+    /**
+     * @return whether the method belongs to another method wrapper of the class: that one accepts it or expects
+     *         exactly its name
+     */
+    private boolean fitsAnotherWrapper(Method m) {
+        return getParentClassWrapper().getMethodWrappers().stream().anyMatch(w -> w != this
+                && w instanceof MethodWrapper<?, ?> other && (other.name.expected.equals(m.getName()) || other.fits(m)));
+    }
+
+    /**
+     * @return whether another method wrapper has the better claim on the method for the report: an exact name beats
+     *         one that only fits within the threshold
+     */
+    private boolean belongsToAnotherWrapper(Method m) {
+        if (!m.getName().equals(name.expected)) {
+            return fitsAnotherWrapper(m);
+        }
+        return getParentClassWrapper().getMethodWrappers().stream().anyMatch(w -> w != this
+                && w instanceof MethodWrapper<?, ?> other && other.name.expected.equals(name.expected) && other.fits(m));
+    }
+
+    /** @return whether name (within the threshold) and parameters of the method fit this wrapper */
+    private boolean fits(Method m) {
+        // getParamTypes(): may not be looked up yet
+        return isNameWithinDeviation(name.expected, m.getName(), LevenshteinSettings.getMethodNameDeviationThreshold())
+                && Utils.parameterDeviation(getParamTypes(), m.getParameterTypes()) >= 0;
+    }
+
+    @Override
+    LevenshteinSettings.ElementKind kind() {
+        return LevenshteinSettings.ElementKind.METHOD;
+    }
+
+    /**
+     * The method with the closest name among those with matching parameters and return type that no other method
+     * wrapper accepts: only its name is the reason why it was not found.
+     */
+    @Override
+    String closestName() {
+        Class<T> clazz = getParentClassWrapper().getClazz();
+        if (clazz == null || returnType.expected == null) {
+            return "";
+        }
+        return declaredMethods(clazz).stream()
+                .filter(m -> parameterDeviation(m.getParameterTypes()) >= 0)
+                .filter(m -> typeDeviation(returnType.expected, m.getReturnType()) >= 0)
+                .filter(m -> !fitsAnotherWrapper(m))
+                .filter(m -> isNameWithinDeviation(name.expected, m.getName(), CLOSEST_NAME_LIMIT))
+                .min(Comparator.<Method>comparingInt(m -> levenshteinDistance(name.expected, m.getName()))
+                        .thenComparing((Method m) -> signatureKey(m)))
+                .map(m -> closestNameLine(m.getName() + "(" + typeNames(m.getParameterTypes()) + ")", m.getName(),
+                        LevenshteinSettings.getMethodNameDeviationThreshold()))
+                .orElse("");
     }
 
     private boolean hasUnresolvedParameter() {

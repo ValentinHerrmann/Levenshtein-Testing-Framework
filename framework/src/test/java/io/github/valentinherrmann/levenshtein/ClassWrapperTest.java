@@ -539,6 +539,50 @@ class ClassWrapperTest {
         }
 
         @Test
+        void reportsSayWhatTheVerdictMeans() {
+            assertThat(classFixture("Gexr", "public", "static")).hasToString("⚠️ DEVIATION ⚠️ in package " + PKG + """
+
+                    The structural test fails because of this. Other tests that need this class use the actual class.
+                    Expect:\tpublic static class ClassFixtures$Gexr
+                    Actual:\tpublic static class ClassFixtures$Gear
+                    """);
+            W<Object> ghost = fixture("Ghost", "public");
+            assertThat(ghost.toString()).startsWith("❌ MISSING ❌ in package " + PKG
+                    + "\nOther tests that need this class fail as well.\nExpect:\t");
+            assertThat(classFixture("Gear", "public", "static").toString())
+                    .doesNotContain("structural test").doesNotContain("Other tests");
+
+            LevenshteinSettings.setLanguage(LevenshteinSettings.Language.DEUTSCH);
+            assertThat(classFixture("Gexr", "public", "static")).hasToString("⚠️ ABWEICHUNG ⚠️ im Paket " + PKG + """
+
+                    Deshalb schlägt der Struktur-Test fehl. Andere Tests, die diese Klasse brauchen, verwenden die tatsächliche Klasse.
+                    Erwartet:\tpublic static class ClassFixtures$Gexr
+                    Tatsächlich:\tpublic static class ClassFixtures$Gear
+                    """);
+            assertThat(fixture("Ghost", "public").toString()).startsWith("❌ FEHLT ❌ im Paket " + PKG
+                    + "\nAuch andere Tests, die diese Klasse brauchen, schlagen fehl.\nErwartet:\t");
+        }
+
+        @Test
+        void missingAndUnexpectedModifiersOfAClassAreNamed() {
+            assertThat(classFixture("Gear", "protected", "static").toString())
+                    .endsWith("\nmissing modifier: protected\n");
+            assertThat(classFixture("Plain").toString()).endsWith("\nunexpected modifier: static\n");
+            W<Object> w = new W<>("Fixtures$Derived", fixture("NoSuper", "public static"), null, "protected", "static");
+            assertThat(w.toString())
+                    .endsWith("\nmissing modifier: protected\nmissing superclass: Fixtures$NoSuper\n");
+        }
+
+        @Test
+        void interfaceIsNotNamedAsAModifier() {
+            assertThat(fixture("Drivable", "public", "static").toString())
+                    .contains("Actual:\tpublic abstract static interface").doesNotContain("modifier");
+            W<Object> expectedInterface = classFixture("Gear", "public static interface");
+            assertThat(expectedInterface.getMissingModifiers()).contains("interface");
+            assertThat(expectedInterface.toString()).doesNotContain("modifier");
+        }
+
+        @Test
         void foundClassWithoutTheSuperclassNamesIt() {
             W<Object> w = new W<>("Fixtures$Derived", fixture("NoSuper", "public static"), null, "public", "static");
             assertThat(w.getOverallExistence()).isEqualTo(MISSING);

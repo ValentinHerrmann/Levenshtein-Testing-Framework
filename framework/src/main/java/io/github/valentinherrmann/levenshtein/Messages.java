@@ -33,13 +33,31 @@ public enum Messages {
     WRAPPER_DEVIATION(
             """
               ⚠️ ABWEICHUNG in %s ⚠️
-              Falls möglich wird der tatsächliche Wert für weitere Tests verwendet.
+              Deshalb schlägt der Struktur-Test fehl. Andere Tests, die dieses Element brauchen, verwenden das tatsächliche Element.
               Erwartet:\t%s
               Tatsächlich:\t%s
               """,
             """
               ⚠️ DEVIATION in %s ⚠️
-              If possible actual will be used for further testing.
+              The structural test fails because of this. Other tests that need this element use the actual element.
+              Expect:\t%s
+              Actual:\t%s
+              """),
+
+    /**
+     * Like {@link #WRAPPER_DEVIATION}, for an element with another type; followed by {@link #TYPE_MISMATCH}.
+     * Placeholders: (1) parent class name, (2) expected toString, (3) actual toString.
+     */
+    WRAPPER_OTHER_TYPE(
+            """
+              ⚠️ ABWEICHUNG in %s ⚠️
+              Deshalb schlägt der Struktur-Test fehl.
+              Erwartet:\t%s
+              Tatsächlich:\t%s
+              """,
+            """
+              ⚠️ DEVIATION in %s ⚠️
+              The structural test fails because of this.
               Expect:\t%s
               Actual:\t%s
               """),
@@ -51,10 +69,12 @@ public enum Messages {
     WRAPPER_MISSING(
             """
               ❌ FEHLT in %s ❌
+              Auch andere Tests, die dieses Element brauchen, schlagen fehl.
               Erwartet:\t%s
               """,
             """
               ❌ MISSING in %s ❌
+              Other tests that need this element fail as well.
               Expect:\t%s
               """),
 
@@ -65,6 +85,30 @@ public enum Messages {
     MISSING_MODIFIERS(
             "fehlender Modifikator: %s",
             "missing modifier: %s"),
+
+    /**
+     * Shown below {@link #MISSING_MODIFIERS} for a modifier with a hint, see
+     * {@link LevenshteinSettings#setModifierHint}. Placeholders: (1) the hint.
+     */
+    MODIFIER_HINT(
+            "Hinweis: %s",
+            "Hint: %s"),
+
+    /**
+     * Shown below a missing attribute or method with the closest name in the student's class.
+     * Placeholders: (1) attribute name or method with parameter types, (2) percent, (3) threshold.
+     */
+    CLOSEST_NAME(
+            "Am ähnlichsten:\t%s (%d %% des Namens weichen ab, bis %d %% gelten als Tippfehler)",
+            "Closest:\t%s (%d %% of the name differs, up to %d %% counts as a typo)"),
+
+    /**
+     * First line of a structural test that checks several elements.
+     * Placeholders: (1) number of elements, (2) number of correct ones.
+     */
+    GROUP_VERDICT(
+            "Dieser Test prüft %d Elemente gemeinsam (%d davon korrekt) und besteht nur, wenn alle korrekt sind.",
+            "This test checks %d elements together (%d of them correct) and passes only if all are correct."),
 
     /**
      * Appended to a deviation when the element was found, but a type does not match (attribute type, return type
@@ -103,13 +147,23 @@ public enum Messages {
 
     /** Intro line for a deviating class in ClassWrapper.toString(). */
     CLASS_DEVIATION(
-            "⚠️ ABWEICHUNG ⚠️\nFalls möglich wird der tatsächliche Wert für weitere Tests verwendet",
-            "⚠️ DEVIATION ⚠️\nIf possible actual will be used for further testing"),
+            "⚠️ ABWEICHUNG ⚠️",
+            "⚠️ DEVIATION ⚠️"),
+
+    /** Second line of the report of a deviating class. */
+    CLASS_DEVIATION_MEANING(
+            "Deshalb schlägt der Struktur-Test fehl. Andere Tests, die diese Klasse brauchen, verwenden die tatsächliche Klasse.",
+            "The structural test fails because of this. Other tests that need this class use the actual class."),
 
     /** Intro line for a missing class in ClassWrapper.toString(). */
     CLASS_MISSING(
             "❌ FEHLT ❌",
             "❌ MISSING ❌"),
+
+    /** Second line of the report of a missing class. */
+    CLASS_MISSING_MEANING(
+            "Auch andere Tests, die diese Klasse brauchen, schlagen fehl.",
+            "Other tests that need this class fail as well."),
 
     /**
      * Shown below the report of a class that was found but does not extend the expected superclass.
@@ -134,17 +188,18 @@ public enum Messages {
 
     /**
      * Report of a class in ClassWrapper.toString().
-     * Placeholders: (1) intro line, (2) package name, (3) expected toString, (4) actual toString.
+     * Placeholders: (1) intro line, (2) package name, (3) meaning line with line break or empty, (4) expected
+     * toString, (5) actual toString.
      */
     CLASS_REPORT(
             """
               %s im Paket %s
-              Erwartet:\t%s
+              %sErwartet:\t%s
               Tatsächlich:\t%s
               """,
             """
               %s in package %s
-              Expect:\t%s
+              %sExpect:\t%s
               Actual:\t%s
               """),
 

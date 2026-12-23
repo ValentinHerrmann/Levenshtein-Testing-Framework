@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 
+import io.github.valentinherrmann.levenshtein.LevenshteinSettings.ElementKind;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -52,6 +54,26 @@ class SettingsAndMessagesTest {
         assertThat(LevenshteinSettings.getLanguage()).isEqualTo(LevenshteinSettings.Language.ENGLISH);
         assertThatThrownBy(() -> LevenshteinSettings.setLanguage(null)).isInstanceOf(IllegalArgumentException.class);
         assertThat(LevenshteinSettings.getLanguage()).isEqualTo(LevenshteinSettings.Language.ENGLISH);
+    }
+
+    @Test
+    void modifierHintsAreValidatedAndRemoved() {
+        ElementKind kind = ElementKind.METHOD;
+        assertThatThrownBy(() -> LevenshteinSettings.setModifierHint(null, "public", "x"))
+                .isInstanceOf(IllegalArgumentException.class);
+        for (String modifier : new String[] {null, "privat", "final?", "private static"}) {
+            assertThatThrownBy(() -> LevenshteinSettings.setModifierHint(kind, modifier, "x"))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        for (String removal : new String[] {null, " "}) {
+            LevenshteinSettings.setModifierHint(kind, "public", "x");
+            assertThat(LevenshteinSettings.getModifierHint(kind, "public")).isEqualTo("x");
+            LevenshteinSettings.setModifierHint(kind, "public", removal);
+            assertThat(LevenshteinSettings.getModifierHint(kind, "public")).isNull();
+        }
+        LevenshteinSettings.setModifierHint(kind, "public", "x");
+        LevenshteinSettings.reset();
+        assertThat(LevenshteinSettings.getModifierHint(kind, "public")).isNull();
     }
 
     @Test
