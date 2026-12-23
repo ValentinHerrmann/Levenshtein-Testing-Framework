@@ -90,7 +90,8 @@ import java.util.List;
  * }</pre>
  *
  * <h4>Layer 2: Behavioral Test Methods (in test package)</h4>
- * <p>Actual test logic lives in {@code TestAbstr}, {@code TestImpl}, {@code TestInterface}:</p>
+ * <p>Actual test logic lives in {@code TestAbstr}, {@code TestImpl}, {@code TestInterface},
+ * {@code TestUtility}:</p>
  * <pre>{@code
  * // In TestAbstr.java:
  * public static void testConstructorManufacturer() {
@@ -148,6 +149,15 @@ import java.util.List;
  * <h4>Interface Tests (1 test)</h4>
  * <ul>
  *   <li>{@link #testInterfaceMaxSpeedConstant()} - Interface constant</li>
+ * </ul>
+ *
+ * <h4>FleetCalculator Tests (5 tests)</h4>
+ * <ul>
+ *   <li>{@link #testUtilityConstructorThrows()} - Utility class without objects</li>
+ *   <li>{@link #testUtilityDiscountedPrice()} - Static method</li>
+ *   <li>{@link #testUtilityTotalPrice()} - Independent test: the called static method is replaced</li>
+ *   <li>{@link #testUtilityTotalPriceUsesDiscountedPrice()} - Calls of a static method</li>
+ *   <li>{@link #testUtilityTotalPriceIsRecursive()} - Recursion without a loop</li>
  * </ul>
  *
  * <h3>6. ByteBuddy Integration Test</h3>
@@ -234,6 +244,12 @@ public class TestManager {
     static DrivableWrapper<?> driveableInterface;
 
     /**
+     * Wrapper for the utility class FleetCalculator.
+     * Initialized in {@link #beforeAll()} and accessed via {@link #fleetCalculator()}.
+     */
+    static FleetCalculatorWrapper<?> fleetCalculator;
+
+    /**
      * Static accessor for the AbstractVehicle wrapper.
      * Allows test classes to access the wrapper using static imports.
      *
@@ -271,6 +287,16 @@ public class TestManager {
     }
 
     /**
+     * Static accessor for the FleetCalculator wrapper.
+     * Allows test classes to access the wrapper using static imports.
+     *
+     * @return the FleetCalculator wrapper instance
+     */
+    public static FleetCalculatorWrapper<?> fleetCalculator() {
+        return fleetCalculator;
+    }
+
+    /**
      * Initializes all wrapper instances before any tests run.
      *
      * <p><b>Initialization Order:</b> Wrappers must be created in dependency order:</p>
@@ -295,6 +321,7 @@ public class TestManager {
         driveableInterface = new DrivableWrapper<>();
         vehicleAbstr = new AbstrWrapper<>();
         carImpl = new CarWrapper<>(vehicleAbstr, driveableInterface);
+        fleetCalculator = new FleetCalculatorWrapper<>();
     }
 
     /**
@@ -401,7 +428,8 @@ public class TestManager {
             ONE_PER_MEMBER_CATEGORY,
             driveableInterface,
             vehicleAbstr,
-            carImpl
+            carImpl,
+            fleetCalculator
         );
     }
 
@@ -722,5 +750,58 @@ public class TestManager {
             fail(e.getMessage());
         }
     }
-}
 
+    // ============================================================================
+    // FleetCalculator Tests (5 tests)
+    // ============================================================================
+
+    /**
+     * Tests that the constructor of the utility class throws an exception.
+     *
+     * @see TestUtility#testConstructorThrows()
+     */
+    @Test
+    void testUtilityConstructorThrows() {
+        TestUtility.testConstructorThrows();
+    }
+
+    /**
+     * Tests the static method discountedPrice(double).
+     *
+     * @see TestUtility#testDiscountedPrice()
+     */
+    @Test
+    void testUtilityDiscountedPrice() {
+        TestUtility.testDiscountedPrice();
+    }
+
+    /**
+     * Tests the result of the static method totalPrice(List), independently of discountedPrice(double).
+     *
+     * @see TestUtility#testTotalPrice()
+     */
+    @Test
+    void testUtilityTotalPrice() {
+        TestUtility.testTotalPrice();
+    }
+
+    /**
+     * Tests that totalPrice(List) calls discountedPrice(double) for every price.
+     *
+     * @see TestUtility#testTotalPriceUsesDiscountedPrice()
+     */
+    @Test
+    void testUtilityTotalPriceUsesDiscountedPrice() {
+        TestUtility.testTotalPriceUsesDiscountedPrice();
+    }
+
+    /**
+     * Tests that totalPrice(List) is recursive and has no loop.
+     *
+     * @see TestUtility#testTotalPriceIsRecursive()
+     */
+    @Test
+    void testUtilityTotalPriceIsRecursive() {
+        TestUtility.testTotalPriceIsRecursive();
+    }
+}

@@ -43,6 +43,8 @@ Closest:	strat() (40 % of the name differs, up to 20 % counts as a typo)
 * **Independent tests**: objects without running a student constructor, test-owned method overrides and call
   checks (`mock()`), also for static methods (`mockStatic()`), checks of what a constructor passes to
   `super(...)`
+* **Files and threads**: tested Ares permissions and test recipes for tasks with files, thread pools and
+  `CompletableFuture`
 * **Student classes as member types**: attributes, return and parameter types may be other student classes,
   found with the same tolerance
 * **Abstract classes and interfaces** instantiated through Byte Buddy subclasses
@@ -81,9 +83,9 @@ your exam repository, write your first wrapper and test, and read the results.
 | Guide | What's inside |
 |---|---|
 | [Quick Start](quick-start.md) | From zero to a running test in four steps |
-| [Writing Tests](writing-tests.md) | Wrapper cheat sheet, structural and behavioural tests, getters and setters, recursion, loops and streams, failure format, partial points, grading overview, configuration, annotations |
+| [Writing Tests](writing-tests.md) | Wrapper cheat sheet, structural and behavioural tests, getters and setters, recursion, loops and streams, files and threads, failure format, partial points, grading overview, configuration, annotations |
 | [Independent Tests and Mocks](independent-tests.md) | Objects without constructor, overrides and call checks of methods, also static ones, so one mistake fails one test |
-| [Ares 2 Setup in Detail](ares-setup.md) | Dependencies, build wiring, reserved-package guard, security policy, Ares 2 pitfalls |
+| [Ares 2 Setup in Detail](ares-setup.md) | Dependencies, build wiring, reserved-package guard, security policy, permissions for files and threads, Ares 2 pitfalls |
 | [How Matching Works](matching.md) | How the student's elements are found and graded as `EXACT`, `DEVIATES` or `MISSING`; types and modifiers |
 | [Architecture](architecture.md) | How the parts fit together, class overview and diagrams |
 | [API Reference (Javadoc)](https://valentinherrmann.github.io/Levenshtein-Testing-Framework/api/) | Every public class and method of the framework |

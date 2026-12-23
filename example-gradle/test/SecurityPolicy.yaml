@@ -19,6 +19,7 @@ regardingTheSupervisedCode:
     - "io.github.valentinherrmann.example.tests.TestAbstr"
     - "io.github.valentinherrmann.example.tests.TestImpl"
     - "io.github.valentinherrmann.example.tests.TestInterface"
+    - "io.github.valentinherrmann.example.tests.TestUtility"
     - "io.github.valentinherrmann.example.tests.Constants"
     - "io.github.valentinherrmann.example.tests.SecurityControlTest"
     - "io.github.valentinherrmann.example.tests.TimeoutControlTest"
@@ -26,6 +27,7 @@ regardingTheSupervisedCode:
     - "io.github.valentinherrmann.example.tests.wrappers.AbstrWrapper"
     - "io.github.valentinherrmann.example.tests.wrappers.CarWrapper"
     - "io.github.valentinherrmann.example.tests.wrappers.DrivableWrapper"
+    - "io.github.valentinherrmann.example.tests.wrappers.FleetCalculatorWrapper"
   theFollowingResourceAccessesArePermitted:
     # EXAMPLE ONLY: exactly one readable file, so that SecurityControlTest can prove that the runtime layer
     # enforces (with no allowance at all, the static analysis rejects every file access up front).

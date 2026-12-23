@@ -141,6 +141,19 @@ Without the option, the first `mockStatic()` makes the JVM attach the agent itse
 Java release will forbid this by default. If the agent cannot be attached, `mockStatic()` fails with a message that
 names this option.
 
+### Threads of the common pool
+
+Both templates start the test JVM with this option (Gradle: `jvmArgs`, Maven: `argLine`):
+
+```text
+-Djava.util.concurrent.ForkJoinPool.common.parallelism=2
+```
+
+`CompletableFuture.supplyAsync` and `runAsync` without an executor run in the common pool of the JVM. Its size depends
+on the number of CPUs: with one or two CPUs, it runs one task after the other. With the option it runs two tasks at a
+time on every machine, so a test gives the same result on your computer and on Artemis. Threads and thread pools that
+the student's code creates do not depend on it.
+
 ## 3. Reserved-package guard (mandatory)
 
 Student classes in the build output come *before* every dependency
@@ -180,18 +193,107 @@ class ExamTest {
   - `theFollowingClassesAreTestClasses` must list the **exact fully qualified names** of every instructor
     test, helper, constant and wrapper class. Never use a package name there, and never a class students
     can edit.
-  - For an exam, normally keep all six permission lists empty.
+  - For an exam, normally keep all six permission lists empty. Tasks with files or threads need an entry, see
+    [section 5](#5-permissions-for-files-and-threads).
 * Use a student package that is not a prefix of your test or wrapper packages.
+
+## 5. Permissions for files and threads
+
+If a task is about files or threads, permit exactly that, and only for the tests of this task:
+
+1. Give the task a student package of its own **next to** the others, e.g. `org.example.exam.files` and
+   `org.example.exam.basics`. `withinPath` includes all packages below it, so tests with
+   `classes/org/example/exam` would also check the package with the files.
+2. Copy `SecurityPolicy.yaml`, e.g. to `test/FilesPolicy.yaml`, and add the permission there. Every policy lists all
+   test classes. The other policies stay as they are.
+3. Put the tests of the task into a test class of their own:
+
+```java
+@LevenshteinTest
+@Policy(value = "test/FilesPolicy.yaml", withinPath = "classes/org/example/exam/files")
+class ScoreFileTest { ... }
+```
+
+`@Policy` also works on a single test method; the policy of the method replaces the one of the class.
+
+### Permission for files
+
+This entry lets the student code read, create and change files in `test/sandbox`, but not delete them:
+
+```yaml
+    regardingFileSystemInteractions:
+      - onThisPathAndAllPathsBelow: "test/sandbox"
+        readAllFiles: true
+        overwriteAllFiles: true
+        createAllFiles: true
+        executeAllFiles: false
+        deleteAllFiles: false
+```
+
+Set only the flags that the task needs to `true`:
+
+| Student code | Flags |
+|---|---|
+| `Files.readAllLines`, `Files.readString`, `Files.lines`, `Files.newBufferedReader`, `FileReader`, `FileInputStream`, `new Scanner(path)` | read |
+| `Files.write`, `Files.writeString`, also with `CREATE, APPEND` | overwrite |
+| `new FileWriter(path)`, also with `true` to append, `new PrintWriter(path)`, `Files.newBufferedWriter(path)` | overwrite + create |
+| `Files.createFile`, `Files.createDirectories`, `File.createNewFile` | create |
+| `Files.delete`, `Files.deleteIfExists`, `File.delete` | delete |
+
+* The path is relative to the project directory. The folder does not have to exist: the test can create it.
+* If only `createAllFiles` is missing, the message for `FileWriter`, `PrintWriter` and `newBufferedWriter` names
+  "overwrite" nevertheless.
+* Ares always rejects a charset name as an argument of `Scanner`, `PrintWriter` or `InputStreamReader`, such as
+  `new Scanner(path, "UTF-8")`: let the task ask for `StandardCharsets.UTF_8`.
+* Ares also rejects a `Scanner` or `StringReader` on a text, even in exams without files. Say so in the task.
+* Test code needs no permission: it can create, read and delete files itself.
+
+For the tests see [Tests with files](writing-tests.md#tests-with-files).
+
+### Permission for threads
+
+```yaml
+    regardingThreadCreations:
+      - createTheFollowingNumberOfThreads: 20
+        ofThisClass: "*"
+```
+
+The number limits the calls in **one test**, including `@BeforeEach`, that start something, not the threads that run
+at the same time:
+
+| Student code | Counts as |
+|---|---|
+| `submit`, `execute`, `schedule`, `supplyAsync`, `runAsync`, `Thread.start` | 1 per call |
+| `invokeAll`, `invokeAny` | at least 1 per call |
+| `thenCombine`, `thenApplyAsync` | 2 per call |
+| `new Thread`, `Executors.newFixedThreadPool`, `Thread.sleep`, `join`, `interrupt`, `shutdown`, `close`, `awaitTermination` | 0, but the entry is needed |
+| `thenApply`, `allOf`, locks, `CountDownLatch`, `Semaphore`, `synchronized`, atomics, concurrent collections | 0, also with an empty list |
+
+* Choose the number from the test that starts the most tasks, and leave room for other solutions: one that calls
+  `submit` for each of 30 tasks needs 30.
+* `parallelStream()`, `parallel()` and `Thread.startVirtualThread` are rejected with this entry, too. Say so in the
+  task, and let students use an `ExecutorService`, a `CompletableFuture` or a `Thread`.
+* Threads that the test itself starts do not count.
+
+For the tests see [Tests with threads](writing-tests.md#tests-with-threads).
 
 ## Ares 2 behaviour worth knowing
 
-* **Endless loops end the JVM.** On a timeout, Ares 2 interrupts the student code. Student code cannot
-  react to that interrupt (all thread operations, including `Thread.sleep` and `Object.wait`, are blocked),
-  so Ares halts the test JVM with exit code 124. Start a fresh JVM per test class (Surefire
+* **Endless loops end the JVM.** On a timeout, Ares 2 interrupts the student code. An endless loop does not react to
+  that, so Ares halts the test JVM with exit code 124. Start a fresh JVM per test class (Surefire
   `reuseForks=false`, Gradle `forkEvery = 1`, as in the templates), so only the tests of the affected class
-  are lost, and keep tests that might loop in their own classes.
-* **Static analysis looks at the whole submission.** A single forbidden call anywhere in the student code
-  (e.g. `Thread.sleep`, file access) fails *every* supervised test, not only the one that runs the code.
+  are lost: all of them with Maven, those that have not finished with Gradle. Keep tests that might loop in their own
+  classes.
+* **Some waiting code ends as a normal failure.** `Future.get()`, `Thread.join()`, `await()`, `acquire()` and
+  `Thread.sleep` stop when they are interrupted: the test fails with "execution timed out after 5 s", and the other
+  tests of the class run. `CompletableFuture.join()`, `lock()`, waiting for `synchronized` and the end of a
+  `try (ExecutorService ...)` block do not stop, and neither does code that catches the `InterruptedException` and goes
+  on: the JVM is halted as for a loop.
+* **Thread operations need a permission.** Without an entry in `regardingThreadCreations`, student code is not
+  permitted to start threads or to call `Thread.sleep`, see [Permission for threads](#permission-for-threads).
+* **Static analysis looks at everything below `withinPath`.** A single forbidden call anywhere in these student classes
+  (e.g. `Thread.sleep`, file access) fails *every* supervised test with this `withinPath`, not only the one that runs
+  the code.
   (If the policy permits some file access, as the example's does for `allowed.txt`, the static analysis
   leaves file access to the runtime layer; with empty permission lists, as in an exam, it rejects up front.)
 * **No negative package rules.** Ares 1's `@BlacklistPackage("java.util.stream.*")` has no Ares 2

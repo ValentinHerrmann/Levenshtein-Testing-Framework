@@ -53,6 +53,24 @@ public final class Constants {
         };
     }
 
+    public static String utilityClass(){
+        return switch (variant) {
+            case DEFAULT -> "FleetCalculator";
+        };
+    }
+
+    public static String discountMethod() {
+        return switch (variant) {
+            case DEFAULT -> "discountedPrice";
+        };
+    }
+
+    public static String totalMethod() {
+        return switch (variant) {
+            case DEFAULT -> "totalPrice";
+        };
+    }
+
     public static String overwrittenMethod() {
         return switch (variant) {
             case DEFAULT -> "calculateCost"; // Original: "calculateFuelConsumption"

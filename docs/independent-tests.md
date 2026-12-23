@@ -70,6 +70,10 @@ tools.assertCalled(toolsWrapper.normalise(), 2,
         () -> "normaliseAll must use normalise for every text.");
 ```
 
+The example exercise uses both variants in
+[`TestUtility`](https://github.com/ValentinHerrmann/Levenshtein-Testing-Framework/blob/main/example-maven/test/io/github/valentinherrmann/example/tests/TestUtility.java).
+For the wrapper of such a class see [Utility classes](writing-tests.md#utility-classes).
+
 ## An object is needed only as a value
 
 The Drummer's accessor tests need *some* Guitarist, but not a correct constructor of it:

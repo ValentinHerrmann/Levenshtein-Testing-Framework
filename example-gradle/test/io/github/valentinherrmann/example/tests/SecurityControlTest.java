@@ -11,6 +11,8 @@ import io.github.valentinherrmann.levenshtein.LevenshteinTest;
 import io.github.valentinherrmann.levenshtein.MethodWrapper;
 import io.github.valentinherrmann.levenshtein.StaticMock;
 
+import java.util.concurrent.ForkJoinPool;
+
 import org.junit.jupiter.api.Test;
 import org.junit.platform.commons.support.AnnotationSupport;
 
@@ -52,6 +54,12 @@ public class SecurityControlTest {
         }
         permittedFileIsReadable();
         testConfigurationIsNotReadableByStudentCode();
+    }
+
+    /** Tasks in the common pool must run in parallel on every machine, see the option in the build file. */
+    @Test
+    void commonPoolHasTwoThreads() {
+        assertThat(ForkJoinPool.getCommonPoolParallelism()).isEqualTo(2);
     }
 
     /** The composed annotation must carry the Ares test type and a default deadline. */

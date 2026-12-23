@@ -28,5 +28,7 @@ A test that checks several elements starts with the number of correct ones.
 | `Car` | `setPrice` rejects negative prices | stores them | getter/setter test with condition | `Erwartet: Wert abgelehnt (unverändert 2.50 oder Ausnahme)` |
 | `Car` | `getSpeed()` returns `speed` | returns `0.0` | getter/setter test | `Methode: getSpeed()` ... `Tatsächlich: 0.00` |
 | `Car` | `getInfo()` returns the info | throws | exception in student code | `Tatsächlich: UnsupportedOperationException: ...` |
+| `FleetCalculator` | `totalPrice` is recursive | uses a loop | rule for loops | `Tatsächlich: Schleife in FleetCalculator.totalPrice(List), Zeile ...` |
+| `FleetCalculator` | `totalPrice` uses `discountedPrice` | calculates the discount itself | static mock | `... sollte 3-mal aufgerufen werden, wurde aber 0-mal aufgerufen.` |
 
 `SandboxControl` and `CodeCheckControl` are unchanged: the security, timeout and code check self-checks still pass.
