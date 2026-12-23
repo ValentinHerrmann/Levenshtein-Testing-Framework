@@ -22,7 +22,8 @@ typo, getter/setter reports and an exception in student code. The defects at a g
 ./gradlew test -PassignmentDir=assignment-failing   # fails on purpose
 ```
 
-For a real exam, delete the self-checks `SecurityControlTest`, `TimeoutControlTest` and `SandboxControl`, the
+For a real exam, delete the self-checks `SecurityControlTest`, `TimeoutControlTest` and
+`CodeCheckControlTest`, the classes `SandboxControl` and `CodeCheckControl`, the
 `junit-platform-testkit` dependency (only `TimeoutControlTest` needs it) and the folder `assignment-failing`.
 
 | Path | Content |

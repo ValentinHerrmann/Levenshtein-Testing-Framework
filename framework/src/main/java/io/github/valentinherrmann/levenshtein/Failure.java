@@ -64,7 +64,10 @@ public final class Failure {
     private static final URI CASE_GROUP_SOURCE = URI.create("levenshtein:case-group");
 
     private final String member;
-    /** The label of the member line: {@link Messages#FAILURE_METHOD} or {@link Messages#FAILURE_CONSTRUCTOR}. */
+    /**
+     * The label of the member line: {@link Messages#FAILURE_METHOD}, {@link Messages#FAILURE_CONSTRUCTOR} or
+     * {@link Messages#FAILURE_CLASS}.
+     */
     private final Messages memberLabel;
     private String scenario;
     private String input;
@@ -106,6 +109,14 @@ public final class Failure {
      */
     static Failure ofConstructor(String signature) {
         return new Failure(signature, Messages.FAILURE_CONSTRUCTOR);
+    }
+
+    /**
+     * @param name the text of the Class line
+     * @return a new failure
+     */
+    static Failure ofClass(String name) {
+        return new Failure(name, Messages.FAILURE_CLASS);
     }
 
     /**

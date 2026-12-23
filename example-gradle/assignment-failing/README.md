@@ -29,4 +29,4 @@ A test that checks several elements starts with the number of correct ones.
 | `Car` | `getSpeed()` returns `speed` | returns `0.0` | getter/setter test | `Methode: getSpeed()` ... `Tatsächlich: 0.00` |
 | `Car` | `getInfo()` returns the info | throws | exception in student code | `Tatsächlich: UnsupportedOperationException: ...` |
 
-`SandboxControl` is unchanged: the security and timeout self-checks still pass.
+`SandboxControl` and `CodeCheckControl` are unchanged: the security, timeout and code check self-checks still pass.

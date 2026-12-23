@@ -138,6 +138,12 @@ Throw `Failure.of(methodWrapper)...error()` instead of an AssertJ assertion, see
 Artemis weights whole tests. Split the cases into groups with `Failure.caseGroupTestFactory`, which creates one test
 per group, see [Partial points with case groups](writing-tests.md#partial-points-with-case-groups).
 
+### How do I require recursion or forbid loops and streams?
+
+Use `assertRecursive()`, `assertUsesStreams()`, `assertNoLoops()` and `assertNoStreams()` of the wrappers. They look
+only at how the code is written, so always combine them with a behaviour test, see
+[Recursion, loops and streams](writing-tests.md#recursion-loops-and-streams).
+
 ### Results depend on the order of the tests
 
 Before each test, `@LevenshteinTest` gives every class wrapper a new default object and resets student attributes

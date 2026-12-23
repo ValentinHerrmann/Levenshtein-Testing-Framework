@@ -396,6 +396,63 @@ Hint: Expected and Actual are different objects, but the very same object is req
 * Wrong use (two getters, a method with two parameters, a condition without setter, no sample values for an
   unsupported type) throws an `IllegalArgumentException`.
 
+## Recursion, loops and streams
+
+If an exercise requires recursion or streams, or forbids loops or streams, check it in a test of its own:
+
+```java
+@Test
+void sumIsRecursiveWithoutLoops() {
+    calculator.sum().assertRecursive();
+    calculator.sum().assertNoLoops();
+}
+```
+
+**These rules look only at how the code is written; always combine them with a behaviour test.**
+
+| Call | Checks |
+|---|---|
+| `classWrapper.assertNoLoops()`, `assertNoStreams()` | the whole class with its nested classes, constructors, initialisers and lambdas |
+| `methodWrapper.assertNoLoops()`, `assertNoStreams()` | the method and all student methods it calls |
+| `methodWrapper.assertUsesStreams()` | the method or a student method it calls uses a stream |
+| `methodWrapper.assertRecursive()` | the method or a student method it calls calls itself, directly or through other methods |
+
+A failure names the method and the line:
+
+```text
+Method:   sum(int[])
+Expected: no loop (for, while, do-while)
+Actual:   loop in Calculator.sum(int[]), line 12
+          loop in Calculator.add(int[], int), line 21
+```
+
+* **The student's code does not run**: the checks read the compiled classes, so an endless loop fails readably.
+* **What a method check follows**: helpers, other student classes, overriding methods, constructors, lambdas and
+  method references created in these methods, and the `toString()` of a student object whose text is needed
+  (`"" + next`, `String.format("%s", next)`). Classes you provide in the student sources are followed, too, so a loop
+  there fails `assertNoLoops()` of a method that calls it.
+* **What a method check does not follow**: a lambda stored in a field, and an object that the method uses only through
+  an interface of the JDK (e.g. `Runnable`). For a rule about the whole class, use the check on the class wrapper.
+* **What counts as a stream**: every call or method reference of `java.util.stream` or with a stream as result, e.g.
+  `list.stream()`, `text.chars()`, `Files.lines(...)` or `Collectors.toList()`. A variable of type `Stream` alone
+  does not count.
+* **Neither loop nor stream**: `forEach`, `replaceAll` and `removeIf` of a collection or map, `Arrays.setAll`.
+* **What counts as recursion**: every recursion that the method reaches, also in a helper or between several
+  methods, e.g. from `List.length()` to `Node.length()`. Calls through an interface of the JDK, e.g.
+  `next.get()` of a `Supplier` that a student class implements, count here and for `assertUsesStreams()`. A call
+  through an interface or superclass, e.g. `shape.area()`, counts as a call of every class that implements it, also
+  of classes the exam provides.
+* **Which recursion is not recognised**: recursion through a lambda stored in a field, through the text of a collection
+  or array (`"" + children`), through the text of a value declared as `Object` (`Object rest = next;`), through the
+  generated `toString()` of a record, or through `ForkJoinPool.invoke`. If a correct solution may use one of these,
+  do not require recursion with `assertRecursive()`.
+* **Only in the class check**: static initialisers, and methods that only the JDK calls (such as `compareTo` during
+  sorting). Use the class check as well if a rule holds for a whole class.
+* **Line numbers**: depending on the compiler, a line of the loop header or the first statement of the body. A loop
+  whose body always ends in the first round is not reported.
+* A missing class or method fails with the usual short "... is not implemented as expected". A method without code
+  (e.g. an abstract one) fails as well: use the wrapper of the class that implements it.
+
 ## Reporting failures
 
 Behavioural failures share one format: exceptions of student code, `invokeExpectingException`,

@@ -348,6 +348,11 @@ public enum Messages {
             "Konstruktor",
             "Constructor"),
 
+    /** Label of the line naming the class in a {@link Failure} block. */
+    FAILURE_CLASS(
+            "Klasse",
+            "Class"),
+
     /** Label of the line describing the scenario (e.g. a generated case) in a {@link Failure} block. */
     FAILURE_SCENARIO(
             "Szenario",
@@ -704,6 +709,64 @@ public enum Messages {
     NULL_NOT_ALLOWED(
             "Ein Wert war null, der nicht null sein darf",
             "A value was null that is not allowed to be null"),
+
+    // -------------------------------------------------------------------------
+    // CodeCheck – loops, streams and recursion
+    // -------------------------------------------------------------------------
+
+    /**
+     * A place in the student's code.
+     * Placeholders: (1) method, constructor or initializer, (2) line number.
+     */
+    CODE_LINE(
+            "%s, Zeile %d",
+            "%s, line %d"),
+
+    /** Expected outcome of {@code assertNoLoops}. */
+    CODE_NO_LOOPS(
+            "keine Schleife (for, while, do-while)",
+            "no loop (for, while, do-while)"),
+
+    /**
+     * Actual outcome of {@code assertNoLoops}, one line per loop.
+     * Placeholder: (1) the place, see {@link #CODE_LINE}.
+     */
+    CODE_LOOP(
+            "Schleife in %s",
+            "loop in %s"),
+
+    /** Expected outcome of {@code assertNoStreams}. */
+    CODE_NO_STREAMS(
+            "keine Streams",
+            "no streams"),
+
+    /**
+     * Actual outcome of {@code assertNoStreams}, one line per method that uses streams.
+     * Placeholders: (1) the place, see {@link #CODE_LINE}, (2) the call, e.g. {@code List.stream()}.
+     */
+    CODE_STREAM(
+            "Stream in %s: %s",
+            "stream in %s: %s"),
+
+    /** Expected outcome of {@code assertUsesStreams}. */
+    CODE_USES_STREAMS(
+            "Lösung mit Streams, z. B. stream() oder IntStream.range(...)",
+            "solution with streams, e.g. stream() or IntStream.range(...)"),
+
+    /** Actual outcome of {@code assertUsesStreams}. */
+    CODE_NO_STREAM_FOUND(
+            "kein Stream gefunden, auch nicht in den aufgerufenen Methoden",
+            "no stream found, not in the called methods either"),
+
+    /** Expected outcome of {@code assertRecursive}. */
+    CODE_RECURSIVE(
+            "rekursive Lösung (eine Methode ruft sich selbst auf, direkt oder über andere Methoden)",
+            "recursive solution (a method calls itself, directly or through other methods)"),
+
+    /** Actual outcome of {@code assertRecursive}. */
+    CODE_NOT_RECURSIVE(
+            "kein rekursiver Aufruf gefunden, auch nicht in den aufgerufenen Methoden",
+            "no recursive call found, not in the called methods either"),
 
     // -------------------------------------------------------------------------
     // GradingOverview

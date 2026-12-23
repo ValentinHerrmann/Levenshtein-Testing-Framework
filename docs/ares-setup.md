@@ -150,8 +150,8 @@ class ExamTest {
   (If the policy permits some file access, as the example's does for `allowed.txt`, the static analysis
   leaves file access to the runtime layer; with empty permission lists, as in an exam, it rejects up front.)
 * **No negative package rules.** Ares 1's `@BlacklistPackage("java.util.stream.*")` has no Ares 2
-  counterpart (`java.*` is always permitted). If an exam must forbid streams, write a dedicated
-  structural/ArchUnit test for it.
+  counterpart (`java.*` is always permitted). If an exam must forbid streams, use
+  `assertNoStreams()`, see [Recursion, loops and streams](writing-tests.md#recursion-loops-and-streams).
 * **`*_INSTRUMENTATION` modes are not usable with Ares 2.2.1**: the agent fails to transform student
   classes that declare records.
 * The examples contain self-checks that fail if the sandbox is not active (for example when the weaving
@@ -160,4 +160,5 @@ class ExamTest {
   (permitted/forbidden file read) and
   [`TimeoutControlTest`](https://github.com/ValentinHerrmann/Levenshtein-Testing-Framework/blob/main/example-maven/test/io/github/valentinherrmann/example/tests/TimeoutControlTest.java)
   (deadline). They need the `SandboxControl` class in the student sources, so do not copy them into a
-  real exam. Use them to validate your setup once.
+  real exam. Use them to validate your setup once. The same holds for `CodeCheckControlTest` with
+  `CodeCheckControl`, which checks that `assertNoLoops()` and the like read the woven class files correctly.
