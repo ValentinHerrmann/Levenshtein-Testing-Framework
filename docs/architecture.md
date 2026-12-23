@@ -92,7 +92,7 @@ supervision (`@LevenshteinTest` + `@Policy`).
 |---|---|
 | `Wrapper<T>` | Base of all wrappers: expected name and modifiers, verdict, messages, missing/unexpected modifiers |
 | `ClassWrapper<T>` | A class, abstract class or interface: superclass, interfaces, instantiation (`newObj`, `newObjWithoutConstructor`, `newObjOverriding`, `mock`), `testGettersSetters`, `assertNoLoops`, `assertNoStreams`, `ClassWrapper.reference(name, package)` |
-| `AttributeWrapper<T,V>`, `MethodWrapper<T,R>`, `ConstructorWrapper<T>` | Members: lookup, `getValue`/`setValue`, `invoke`, `invokeExpectingException`; methods also `assertNoLoops`, `assertNoStreams`, `assertUsesStreams`, `assertRecursive` |
+| `AttributeWrapper<T,V>`, `MethodWrapper<T,R>`, `ConstructorWrapper<T>` | Members: lookup, `getValue`/`setValue`, `invoke`, `invokeExpectingException`; methods also `assertNoLoops`, `assertNoStreams`, `assertUsesStreams`, `assertRecursive`; constructors also `assertPassesToSuper`, `assertPassesDerivedToSuper` |
 | `GenericClassWrapper<T>` | Wraps a class that is already loaded; used for the student's *actual* superclass and interfaces, not for expected classes |
 | `WrapperProperty<T>` | Expected vs. actual value of one part plus its `Existence` |
 | `StructuralLevenshtein` | JUnit `DynamicTest` factory for the structural tests (`DetailLevel`) |
@@ -104,7 +104,7 @@ supervision (`@LevenshteinTest` + `@Policy`).
 | `LevenshteinSettings` | Runtime configuration: language, thresholds, decimals, getter/setter comparison and lookup, unexpected modifiers, default instance per test, attributes declared again, hints for missing modifiers |
 | `Messages` | German/English feedback texts |
 | `Utils` | Levenshtein distance, type compatibility, `safeCast` |
-| `TypeRef`, `Invocations`, `GettersSettersTest`, `MockClasses`, `StudentCode`, `CodeCheck`, `ValueTypes` (package-private) | Member types given as `ClassWrapper`, calling student code, getter/setter test, generated subclasses, reading class files, checks of loops, streams and recursion, types of the values in a call |
+| `TypeRef`, `Invocations`, `GettersSettersTest`, `MockClasses`, `StudentCode`, `CodeCheck`, `ValueTypes`, `SuperCall` (package-private) | Member types given as `ClassWrapper`, calling student code, getter/setter test, generated subclasses, reading class files, checks of loops, streams and recursion, types of the values in a call, arguments of `super(...)` |
 
 **`example-maven/`** and **`example-gradle/`** (not published): the same example exercise as two standalone
 projects, one per build tool. Their `assignment/` and `test/` folders are identical (CI checks this) except
@@ -182,6 +182,8 @@ classDiagram
     class ConstructorWrapper~T~ {
         +invoke(Object... args) T
         +invokeExpectingException(Class expected, Object... args) X
+        +assertPassesToSuper(int... paramIndices)
+        +assertPassesDerivedToSuper(int... paramIndices)
         +getParamTypes() Class[]
         +getActualParamTypes() Class[]
     }

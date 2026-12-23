@@ -132,10 +132,11 @@ import java.util.List;
  *   <li>{@link #testAbstrGetInfoWithoutConstructor()} - Independent test: no constructor runs</li>
  * </ul>
  *
- * <h4>Car Implementation Tests (8 tests)</h4>
+ * <h4>Car Implementation Tests (9 tests)</h4>
  * <ul>
  *   <li>{@link #testImplConstructorFull()} - Full constructor</li>
  *   <li>{@link #testImplConstructorDefault()} - Constructor overloading</li>
+ *   <li>{@link #testImplConstructorPassesToSuper()} - Arguments of {@code super(...)}</li>
  *   <li>{@link #testImplStart()} - Interface method implementation</li>
  *   <li>{@link #testImplGetSpeed()} - Interface method implementation</li>
  *   <li>{@link #testImplCalculateCost()} - Abstract method implementation</li>
@@ -523,7 +524,7 @@ public class TestManager {
     }
 
     // ============================================================================
-    // Car Implementation Tests (8 tests)
+    // Car Implementation Tests (9 tests)
     // ============================================================================
 
     /**
@@ -564,6 +565,21 @@ public class TestManager {
     void testImplConstructorDefault() {
         try {
             TestImpl.testConstructorDefault();
+        }
+        catch (AssertionError e) {
+            fail(e.getMessage());
+        }
+    }
+
+    /**
+     * Tests that both constructors pass manufacturer and year to {@code super(...)}, without running student code.
+     *
+     * @see TestImpl#testConstructorPassesToSuper()
+     */
+    @Test
+    void testImplConstructorPassesToSuper() {
+        try {
+            TestImpl.testConstructorPassesToSuper();
         }
         catch (AssertionError e) {
             fail(e.getMessage());

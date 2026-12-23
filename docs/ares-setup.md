@@ -161,4 +161,5 @@ class ExamTest {
   [`TimeoutControlTest`](https://github.com/ValentinHerrmann/Levenshtein-Testing-Framework/blob/main/example-maven/test/io/github/valentinherrmann/example/tests/TimeoutControlTest.java)
   (deadline). They need the `SandboxControl` class in the student sources, so do not copy them into a
   real exam. Use them to validate your setup once. The same holds for `CodeCheckControlTest` with
-  `CodeCheckControl`, which checks that `assertNoLoops()` and the like read the woven class files correctly.
+  `CodeCheckControl`, which checks that `assertNoLoops()`, `assertPassesToSuper()` and the like read the woven class
+  files correctly.

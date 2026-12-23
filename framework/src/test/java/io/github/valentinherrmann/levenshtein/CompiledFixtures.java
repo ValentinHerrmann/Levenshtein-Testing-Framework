@@ -22,7 +22,7 @@ import org.aspectj.tools.ajc.Main;
  */
 final class CompiledFixtures {
 
-    static final ClassLoader AJC = compile("CodeFixtures.java", "band/CodeStepper.java");
+    static final ClassLoader AJC = compile("CodeFixtures.java", "band/CodeStepper.java", "SuperFixtures.java");
 
     private CompiledFixtures() {
     }

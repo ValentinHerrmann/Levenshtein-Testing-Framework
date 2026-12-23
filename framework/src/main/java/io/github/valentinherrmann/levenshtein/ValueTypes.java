@@ -134,9 +134,11 @@ final class ValueTypes {
     // -------------------------------------------------------------------------
 
     /**
+     * @param position the position of an instruction
+     * @param depth how many values lie above the wanted one on the operand stack before this instruction
      * @return the positions of the instructions that may have pushed the value, empty if they are not known
      */
-    private Set<Integer> origins(int position, int depth) {
+    Set<Integer> origins(int position, int depth) {
         List<Value> stack = stacks.get(position);
         return depth < stack.size() ? stack.get(stack.size() - 1 - depth).origins() : Set.of();
     }
@@ -164,20 +166,23 @@ final class ValueTypes {
     }
 
     /**
-     * @return the stack where two paths meet; a path that ended before has an empty stack
+     * @return the stack where two paths meet; the lower values are missing in a path whose code is only reached by a
+     *         jump back, and all of them in a path that ended before
      */
     private static List<Value> join(List<Value> stack, List<Value> other) {
         if (other == null) {
             return stack;
         }
-        if (stack.isEmpty()) {
-            return new ArrayList<>(other);
+        int missing = stack.size() - other.size();
+        if (missing < 0) {
+            return join(other, stack);
         }
-        List<Value> joined = new ArrayList<>();
-        for (int i = 0; i < Math.min(stack.size(), other.size()); i++) {
-            Set<Integer> origins = new TreeSet<>(stack.get(i).origins());
+        List<Value> joined = new ArrayList<>(stack);
+        for (int i = 0; i < other.size(); i++) {
+            Value value = stack.get(missing + i);
+            Set<Integer> origins = new TreeSet<>(value.origins());
             origins.addAll(other.get(i).origins());
-            joined.add(new Value(origins, stack.get(i).wide()));
+            joined.set(missing + i, new Value(origins, value.wide()));
         }
         return joined;
     }
@@ -190,6 +195,10 @@ final class ValueTypes {
             case DUP2 -> copyTop(stack, 2, 0);
             case DUP2_X1 -> copyTop(stack, 2, 1);
             case DUP2_X2 -> copyTop(stack, 2, 2);
+            case SWAP -> {
+                copyTop(stack, 1, 1);
+                top(stack, 1, 0).clear();
+            }
             case POP -> top(stack, 1, 0).clear();
             case POP2 -> top(stack, 2, 0).clear();
             default -> {
@@ -229,7 +238,10 @@ final class ValueTypes {
         return stack.subList(start, end);
     }
 
-    private static List<Label> targets(Instruction instruction) {
+    /**
+     * @return the labels to which the instruction may jump
+     */
+    static List<Label> targets(Instruction instruction) {
         return switch (instruction) {
             case BranchInstruction branch -> List.of(branch.target());
             case TableSwitchInstruction table -> targets(table.defaultTarget(), table.cases());
@@ -242,7 +254,10 @@ final class ValueTypes {
         return Stream.concat(Stream.of(defaultTarget), cases.stream().map(SwitchCase::target)).toList();
     }
 
-    private static boolean endsPath(Instruction instruction) {
+    /**
+     * @return whether the next instruction in the code is only reached by a jump
+     */
+    static boolean endsPath(Instruction instruction) {
         return switch (instruction.opcode().kind()) {
             case RETURN, THROW_EXCEPTION, TABLE_SWITCH, LOOKUP_SWITCH -> true;
             case BRANCH -> isGoto(instruction);
@@ -276,7 +291,7 @@ final class ValueTypes {
     /**
      * @return how many values the instruction takes from the operand stack
      */
-    private static int pops(Instruction instruction) {
+    static int pops(Instruction instruction) {
         return switch (instruction) {
             case FieldInstruction field -> (isPut(field) ? 1 : 0) + (isStatic(field.opcode()) ? 0 : 1);
             case InvokeInstruction call -> call.typeSymbol().parameterCount() + (isStatic(call.opcode()) ? 0 : 1);

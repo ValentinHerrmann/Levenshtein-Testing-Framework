@@ -32,7 +32,7 @@ Closest:	strat() (40 % of the name differs, up to 20 % counts as a typo)
 ✅ **Partial points**: `Failure.caseGroupTestFactory` creates one test per group of cases, each with its own weight on Artemis, and `GradingOverview` writes a table of tests and points for the problem statement  
 ✅ **Getter/setter tests in one line** with generated values and setter conditions; optionally also finds `isPrice()` or `price()` for `getPrice()`  
 ✅ **Recursion, loops and streams**: require recursion or streams, forbid loops or streams, without running the student's code  
-✅ **Independent tests**: objects without running a student constructor, test-owned method overrides and call checks (`mock()`)  
+✅ **Independent tests**: objects without running a student constructor, test-owned method overrides and call checks (`mock()`), checks of what a constructor passes to `super(...)`  
 ✅ **Student classes as member types**, found with the same tolerance  
 ✅ **Abstract classes and interfaces** instantiated through Byte Buddy subclasses  
 ✅ **Exercise Variants compatible**: names and types are plain strings and classes  
