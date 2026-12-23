@@ -141,6 +141,29 @@ class UnexpectedModifiersTest {
         }
 
         @Test
+        void valueSetBeforeTheCallReachesAMethodWithoutStatic() {
+            W<Object> office = new W<>("TaxOffice", "public static");
+            AttributeWrapper<Object, Double> rate = new AttributeWrapper<>(office, "rate", double.class, "private", "static");
+            MethodWrapper<Object, Double> tax =
+                    new MethodWrapper<>(office, "tax", double.class, new Class<?>[] {double.class}, "public", "static");
+            StaticStateReset.resetAll(); // as before a test
+
+            rate.setValue(0.5);
+
+            assertThat(tax.invoke(10.0)).isEqualTo(5.0); // both use the default object
+            assertThat(rate.getValue()).isEqualTo(0.5);
+            assertThat(rate.getOverallExistence()).isEqualTo(DEVIATES);
+            assertThat(tax.getOverallExistence()).isEqualTo(DEVIATES);
+
+            StaticStateReset.resetAll(); // as before the next test: a new default object
+            assertThat(tax.invoke(10.0)).isZero();
+
+            // the mistake that the docs warn about: a new object for every call
+            rate.setValue(office.newObjWithoutConstructor(), 0.5);
+            assertThat(tax.invokeOnSpecificObject(office.newObjWithoutConstructor(), 10.0)).isZero();
+        }
+
+        @Test
         void hintForAMissingModifier() {
             LevenshteinSettings.setModifierHint(ElementKind.CLASS, "protected", "class hint");
             LevenshteinSettings.setModifierHint(ElementKind.CONSTRUCTOR, "private", "constructor hint");

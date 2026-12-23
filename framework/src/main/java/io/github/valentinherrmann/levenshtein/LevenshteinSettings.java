@@ -86,6 +86,7 @@ public final class LevenshteinSettings {
     private static volatile boolean gettersSettersAcceptOtherNames = false;
     private static volatile UnexpectedModifiers unexpectedModifiers = UnexpectedModifiers.DEVIATE;
     private static volatile boolean newDefaultObjectPerTest = true;
+    private static volatile boolean redeclaredAttributesDeviate = false;
 
     /** Default number of decimals of {@code double} and {@code float} values in failure messages. */
     public static final int DEFAULT_DECIMALS = 2;
@@ -184,6 +185,29 @@ public final class LevenshteinSettings {
      */
     public static void setGettersSettersAcceptOtherNames(boolean acceptOtherNames) {
         gettersSettersAcceptOtherNames = acceptOtherNames;
+    }
+
+    /**
+     * @return whether an attribute that a subclass declares again is a deviation (default {@code false})
+     * @see #setRedeclaredAttributesDeviate(boolean)
+     */
+    public static boolean isRedeclaredAttributesDeviate() {
+        return redeclaredAttributesDeviate;
+    }
+
+    /**
+     * Chooses what happens if the student's class declares an attribute again that its superclass already has, although
+     * the test expects it in the superclass only. The class then has two attributes of that name, and the methods of the
+     * subclass do not see the value of the superclass attribute.
+     * {@code false} (default): it is ignored like every additional member. {@code true}: the class deviates (its
+     * structural test fails and names the attribute), and {@link AttributeWrapper#setValue(Object, Object)} writes both
+     * attributes, so behaviour tests can go on. The superclass must be given as a wrapper with attribute wrappers.
+     * Set it before the wrappers are checked, e.g. in a static initializer or {@code @BeforeAll}.
+     *
+     * @param deviate whether an attribute declared again is a deviation
+     */
+    public static void setRedeclaredAttributesDeviate(boolean deviate) {
+        redeclaredAttributesDeviate = deviate;
     }
 
     /**
@@ -288,7 +312,7 @@ public final class LevenshteinSettings {
     /**
      * Restores all defaults (German messages, 20 % for every threshold, getter/setter values compared by content,
      * getters and setters only by their name, unexpected modifiers deviate, a new default instance per test,
-     * {@value #DEFAULT_DECIMALS} decimals, no modifier hints).
+     * attributes declared again are ignored, {@value #DEFAULT_DECIMALS} decimals, no modifier hints).
      */
     public static void reset() {
         language = Language.DEUTSCH;
@@ -299,6 +323,7 @@ public final class LevenshteinSettings {
         gettersSettersAcceptOtherNames = false;
         unexpectedModifiers = UnexpectedModifiers.DEVIATE;
         newDefaultObjectPerTest = true;
+        redeclaredAttributesDeviate = false;
         decimals = DEFAULT_DECIMALS;
         modifierHints.clear();
     }

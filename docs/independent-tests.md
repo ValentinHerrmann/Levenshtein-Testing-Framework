@@ -55,6 +55,26 @@ Object drummer = drummerWrapper.newObj();
 drummerWrapper.setGuitarist().invokeOnSpecificObject(drummer, guitarist);
 ```
 
+## Members that are expected to be `static`
+
+Do not create a new object for each call:
+
+```java
+// wrong: works for a correct solution, but not if the student left out static
+rate.setValue(office.newObjWithoutConstructor(), 0.5);
+tax.invokeOnSpecificObject(office.newObjWithoutConstructor(), 10.0);
+
+// right: without an object
+rate.setValue(0.5);
+tax.invoke(10.0);
+```
+
+A student who left out `static` has an instance attribute, so the value belongs to one object. The first version sets
+it on one object and calls the method on another, so the test fails although only the structural test should report
+the missing `static`. Without an object, `setValue`, `getValue` and `invoke` use the same default object for the whole
+test, and the class itself for a `static` member. If no constructor may run, create **one** object with
+`newObjWithoutConstructor()` and pass it to every call.
+
 ## `Mock` in detail
 
 | Call | Effect |

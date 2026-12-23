@@ -186,7 +186,7 @@ difference from the specified modifiers makes the structural test fail, but neve
 | Situation | Verdict | Behavioural tests |
 |---|---|---|
 | all expected modifiers present, nothing else | `EXACT` | |
-| an expected modifier is missing (`static`, `public`, `final`, `abstract`, ...) | `DEVIATES`, "missing modifier: ..." | a method or attribute that should be `static` is used on the default object (or the object passed in) |
+| an expected modifier is missing (`static`, `public`, `final`, `abstract`, ...) | `DEVIATES`, "missing modifier: ..." | a method or attribute that should be `static` is used on the default object (or the object passed in), see [Members that are expected to be `static`](independent-tests.md#members-that-are-expected-to-be-static) |
 | the element has a modifier that is neither expected, optional nor implicit (`static`, `final`, `abstract`, `synchronized`, `transient`, `volatile`, `native`, `interface`) | `DEVIATES`, "unexpected modifier: ..." | run with the element as it is, see below |
 | no modifier expected, but the element is `public`, `protected` or `private` | `DEVIATES` (no modifier means package-private) | |
 
@@ -497,7 +497,9 @@ The expected interfaces are compared by the classes their wrappers found:
 | the student implements an **additional** interface | `DEVIATES` |
 | an expected interface is not implemented at all | `MISSING` |
 
-Extra *members* (fields, methods) in the student's class are ignored; only an extra interface is reported.
+Extra *members* (fields, methods) in the student's class are ignored, except for an
+[attribute declared again](#an-attribute-declared-again-in-the-subclass) if that setting is on; only an extra
+interface is reported.
 
 A class is usable in behavioural tests as soon as it has been **found**, even if its superclass or
 interfaces deviate.
@@ -505,6 +507,35 @@ interfaces deviate.
 A found class with a `MISSING` superclass or interface is reported as `DEVIATION` with its signature and one
 line per missing part (`missing superclass: Base`, `missing interface: Drivable`). Its verdict stays
 `MISSING`, so scores do not change.
+
+### An attribute declared again in the subclass
+
+A student's subclass may declare an attribute that it already inherits, e.g. `items` in `Shop extends Storage`. The
+class then has two attributes of that name: the methods of `Shop` use their own, the ones of `Storage` the inherited
+one. By default this is ignored like every extra member. With
+`LevenshteinSettings.setRedeclaredAttributesDeviate(true)` it is a deviation of the subclass:
+
+```text
+⚠️ DEVIATION ⚠️ in package org.example.exam
+The structural test fails because of this. Other tests that need this class use the actual class.
+Expect:	public class Shop extends Storage
+Actual:	public class Shop extends Storage
+attribute declared again: items (already in superclass Storage)
+```
+
+* The superclass must be given as a wrapper with attribute wrappers; its superclass wrappers count too. The name is
+  that of the attribute found in the superclass. Its visibility, type and `static` do not matter.
+* Nothing is reported if an attribute wrapper of the subclass accepts that name, or if the student's class does not
+  extend the class with the attribute. A class without a wrapper is not checked.
+* `setValue` of the superclass's attribute wrapper also writes the attributes that declare it again in the classes of
+  the object, if they have the same type and are neither `static` nor `final`. Both get the same value, so changes to
+  an array are visible through both.
+* `getValue` reads the superclass attribute only. A method that *replaces* the value of its own attribute does not
+  change what the test reads.
+* Do not switch the setting on if the specification expects an attribute of the same name in **both** classes:
+  `setValue` of the superclass wrapper would overwrite the subclass attribute.
+* A private attribute of the superclass is not visible in the subclass, so an attribute of the same name there can be
+  correct Java, e.g. a helper with another meaning. It is reported and written all the same.
 
 ## From verdict to tests
 

@@ -7,6 +7,15 @@ public final class ModifierFixtures {
     public ModifierFixtures() {
     }
 
+    /** The test expects {@code rate} and {@code tax} to be {@code static}. */
+    public static class TaxOffice {
+        private double rate;
+
+        public double tax(double amount) {
+            return amount * rate;
+        }
+    }
+
     /** SE01E03: the spotlights should belong to each stage, but are shared by all stages. */
     public static class FestivalStage {
         private static boolean[] spotlights = new boolean[3];

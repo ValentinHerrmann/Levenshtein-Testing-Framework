@@ -181,6 +181,15 @@ public enum Messages {
             "fehlendes Interface: %s",
             "missing interface: %s"),
 
+    /**
+     * Report line for an attribute of a superclass that the class declares again, see
+     * {@link LevenshteinSettings#setRedeclaredAttributesDeviate(boolean)}. Placeholders: (1) attribute,
+     * (2) the student's superclass.
+     */
+    CLASS_REDECLARED_ATTRIBUTE(
+            "Attribut erneut deklariert: %s (schon in der Oberklasse %s vorhanden)",
+            "attribute declared again: %s (already in superclass %s)"),
+
     /** Intro line for an unchecked class in ClassWrapper.toString(). */
     CLASS_UNCHECKED(
             "Existenz nicht überprüft",

@@ -6,6 +6,7 @@ import org.assertj.core.api.Assertions;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -115,6 +116,14 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
     @Override
     protected int relevantModifierMask() {
         return Modifier.fieldModifiers();
+    }
+
+    /**
+     * @return the student's field, or {@code null} if the attribute is missing
+     */
+    Field actualField() {
+        ensureChecked();
+        return field;
     }
 
     /**
@@ -280,6 +289,8 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
      * Sets the value of this attribute on a default instance.
      * Uses the parent class's default object instance. To set the value on a specific instance, use {@link AttributeWrapper#setValue(Object, Object)}.
      * Fails if the attribute is declared final.
+     * With {@link LevenshteinSettings#setRedeclaredAttributesDeviate(boolean)}, the attributes that declare this one
+     * again in subclasses are written as well.
      * Uses {@link Assertions#fail(String)} to report access failures.
      *
      * @param value the value to set
@@ -298,6 +309,9 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
      * A number is converted to the type of the student's field (e.g. a {@code double} value for a {@code float} field),
      * and an array of a primitive type to one of its wrapper type or vice versa. If the student's type is more
      * general (e.g. {@code Object}), they are converted to the expected type. A value that does not fit fails.
+     * With {@link LevenshteinSettings#setRedeclaredAttributesDeviate(boolean)}, the same value is also written to each
+     * attribute of the same name and type, neither {@code static} nor {@code final}, that a class between the object's
+     * class and the attribute's class declares. {@link #getValue(Object)} reads only the attribute that was found.
      * Uses {@link Assertions#fail(String)} to report access failures.
      *
      * @param obj the object instance to set the value on (null for static fields or default instance)
@@ -327,6 +341,10 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
         try {
             field.setAccessible(true);
             field.set(target, converted);
+            for (Field again : redeclaredIn(target)) {
+                again.setAccessible(true);
+                again.set(target, converted);
+            }
         }
         catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             // LinkageError: writing a static attribute initialises its class, whose static initializer failed
@@ -336,6 +354,30 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
     }
 
 
+
+    /**
+     * @return the attributes of the object's class and its superclasses below the found attribute's class that declare
+     *         it again and can take the same value, see
+     *         {@link LevenshteinSettings#setRedeclaredAttributesDeviate(boolean)}
+     */
+    private List<Field> redeclaredIn(Object target) {
+        List<Field> result = new ArrayList<>();
+        if (target == null || !LevenshteinSettings.isRedeclaredAttributesDeviate()) { // null: static attribute
+            return result;
+        }
+        for (Class<?> c = target.getClass(); c != field.getDeclaringClass(); c = c.getSuperclass()) {
+            try {
+                Field again = c.getDeclaredField(field.getName());
+                if (again.getType() == field.getType() && (again.getModifiers() & (Modifier.STATIC | Modifier.FINAL)) == 0) {
+                    result.add(again);
+                }
+            }
+            catch (NoSuchFieldException | LinkageError e) {
+                // not declared again in this class
+            }
+        }
+        return result;
+    }
 
     /**
      * Attempts to find a field in a class, allowing for deviation in the attribute name.

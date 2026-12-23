@@ -83,6 +83,12 @@ class SettingsAndMessagesTest {
         assertThat(LevenshteinSettings.isGettersSettersAcceptOtherNames()).isTrue();
         LevenshteinSettings.reset();
         assertThat(LevenshteinSettings.isGettersSettersAcceptOtherNames()).isFalse();
+
+        assertThat(LevenshteinSettings.isRedeclaredAttributesDeviate()).isFalse();
+        LevenshteinSettings.setRedeclaredAttributesDeviate(true);
+        assertThat(LevenshteinSettings.isRedeclaredAttributesDeviate()).isTrue();
+        LevenshteinSettings.reset();
+        assertThat(LevenshteinSettings.isRedeclaredAttributesDeviate()).isFalse();
     }
 
     @Test
