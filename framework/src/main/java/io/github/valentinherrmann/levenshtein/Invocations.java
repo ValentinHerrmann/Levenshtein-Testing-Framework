@@ -412,6 +412,36 @@ final class Invocations {
     }
 
     /**
+     * Copies a value whose content can change in place: an array (also nested ones and the texts in it, up to
+     * {@value #MAX_DEPTH} levels), a {@link StringBuilder} or a {@link StringBuffer}. The copy has the
+     * {@link #sameContent(Object, Object) same content} and keeps it if the original changes later, and vice versa.
+     * Any other value, also a collection and an object in an array, is returned itself.
+     *
+     * @param value any value
+     * @return the copy, or the value itself
+     */
+    static Object copyContent(Object value) {
+        return copyContent(value, MAX_DEPTH);
+    }
+
+    private static Object copyContent(Object value, int levels) {
+        if (value instanceof StringBuilder text) {
+            return new StringBuilder(text);
+        }
+        if (value instanceof StringBuffer text) {
+            return new StringBuffer(text);
+        }
+        if (levels > 0 && value instanceof Object[] objects) {
+            Object[] copy = objects.clone();
+            for (int i = 0; i < copy.length; i++) {
+                copy[i] = copyContent(copy[i], levels - 1);
+            }
+            return copy;
+        }
+        return copyArray(value, 0); // an array of a primitive type; every other value is kept
+    }
+
+    /**
      * @return the number of array elements that {@link #copyArrays(Object[])} copies
      */
     static long countElements(Object[] args) {

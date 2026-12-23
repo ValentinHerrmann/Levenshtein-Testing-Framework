@@ -14,7 +14,7 @@ If you start a new exam, you do not need this page: the other guides describe th
 ## Unreleased
 
 Changes since 2026.12.0. Existing tests need no change, except tests about copies of arrays (see the first entry).
-Most entries only change student-facing texts; the first seven can change results, and so can the new settings for
+Most entries only change student-facing texts; the first eight can change results, and so can the new settings for
 getters and setters with another name and for attributes declared again, which are off by default.
 
 * **More types deviate instead of being missing** (#53, #56): one rule holds for attributes, return types and
@@ -74,6 +74,13 @@ getters and setters with another name and for attributes declared again, which a
   passed), because the student's code gets a copy of each sample. To require the same object, set
   `LevenshteinSettings.setGettersSettersRequireSameObject(true)`; an invalid text that the setter writes into the
   old object then counts as a change, too (before: the test passed).
+* **Arrays that a getter or setter changes in place** (#76): `testGettersSetters` gives the student's code a copy of
+  each array sample and compares with the sample. A getter or setter that changes an element of the array and stores or
+  returns it now fails, and so does a setter that rejects a value but changes the old array (before: the test
+  passed). This also holds for a `StringBuilder[]`, for arrays of the wrapper type, and if the same object is
+  required (then also for the text of a `StringBuilder`). A setter that stores a copy and changes the array it got
+  passes (before: later cases with the same sample failed). Existing tests need no change, and their sample arrays
+  stay as they are. See [Arrays changed in place](writing-tests.md#arrays-changed-in-place).
 * **Own `@TestFactory` methods are reset like tests** (#59): `@LevenshteinTest` now also gives every class wrapper a
   new default object and resets unexpectedly `static` attributes before a `@TestFactory` method without
   `@BeforeEach` (before: the factory saw what the previous test left). Nothing is reset between its dynamic tests.

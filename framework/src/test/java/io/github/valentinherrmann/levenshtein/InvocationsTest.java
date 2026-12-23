@@ -452,4 +452,35 @@ class InvocationsTest {
         assertThat(Invocations.withContext(() -> null, "failed")).isEqualTo("failed");
         assertThat(Invocations.withContext(() -> { throw new IllegalStateException(); }, "failed")).isEqualTo("failed");
     }
+
+    /** #76 */
+    @Test
+    void copyContentCopiesArraysAndTheTextsInThem() {
+        int[] numbers = {1, 2};
+        StringBuilder builder = new StringBuilder("ab");
+        StringBuffer buffer = new StringBuffer("cd");
+        List<Integer> list = new ArrayList<>(List.of(1));
+        Object[] value = {numbers, new StringBuilder[]{builder, null}, buffer, list, "text", 3};
+        Object[] copy = (Object[]) Invocations.copyContent(value);
+        assertThat(Invocations.sameContent(copy, value)).isTrue();
+        assertThat(copy[1]).isInstanceOf(StringBuilder[].class); // the type is kept
+        assertThat(copy[3]).isSameAs(list);
+        numbers[0] = 7;
+        builder.append('!');
+        buffer.append('!');
+        value[5] = 4;
+        assertThat(Invocations.describeValue(copy)).isEqualTo("[[1, 2], [\"ab\", null], \"cd\", [1], \"text\", 3]");
+        assertThat(Invocations.copyContent(null)).isNull();
+        assertThat(Invocations.copyContent(list)).isSameAs(list);
+        assertThat(Invocations.copyContent("text")).isEqualTo("text");
+    }
+
+    @Test
+    void copyContentEndsForAnArrayThatContainsItself() {
+        Object[] self = new Object[1];
+        self[0] = self;
+        Object[] copy = (Object[]) Invocations.copyContent(self);
+        assertThat(copy).isNotSameAs(self);
+        assertThat(Invocations.sameContent(copy, self)).isTrue();
+    }
 }

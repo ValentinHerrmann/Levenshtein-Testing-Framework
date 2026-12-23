@@ -433,6 +433,14 @@ public enum Messages {
             "value rejected (unchanged %s or exception)"),
 
     /**
+     * Result of a getter that returns the right value, but changes the attribute in place.
+     * Arguments: the returned value, the value of the attribute after the call.
+     */
+    GETTERS_SETTERS_ATTRIBUTE_CHANGED(
+            "%s, aber der Getter hat das Attribut in %s geändert",
+            "%s, but the getter changed the attribute to %s"),
+
+    /**
      * Appended below a getter/setter {@link Failure} block whose actual value is a different object than the
      * expected one, although only the very same object counts (same-object setting, or a class without
      * {@code equals}).

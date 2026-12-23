@@ -1060,7 +1060,8 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
      * generated ones (required for types without generated values, e.g. own classes).
      *
      * @param attribute the attribute the getter and setter belong to
-     * @param sampleValues the values to set (use several different ones to catch hard-coded values)
+     * @param sampleValues the values to set (use several different ones to catch hard-coded values); the student code
+     *                     gets copies of arrays, {@link StringBuilder}s and {@link StringBuffer}s
      * @param gettersSetters a getter (no parameters) and/or a setter (one parameter)
      * @param <V> the type of the sample values
      */
@@ -1074,7 +1075,8 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
      * {@link #testGettersSetters(AttributeWrapper, Predicate, MethodWrapper[])} (setter condition).
      *
      * @param attribute the attribute the getter and setter belong to
-     * @param sampleValues the values to set, valid and invalid ones
+     * @param sampleValues the values to set, valid and invalid ones; the student code gets copies of arrays,
+     *                     {@link StringBuilder}s and {@link StringBuffer}s
      * @param setterCondition the condition for values the setter accepts
      * @param gettersSetters a setter (one parameter) and optionally a getter (no parameters)
      * @param <V> the type of the sample values

@@ -148,7 +148,9 @@ single array argument as `(Object) array`, see [Arrays as arguments](writing-tes
 
 ### A getter/setter test fails for an array attribute although the content is right
 
-Arrays are compared by content. If the test fails, the content differs; the message shows the elements. If you
+Arrays are compared by content. If the test fails, the content differs; the message shows the elements. A common
+reason is a getter or setter that changes the array itself, e.g. sorts it, see
+[Arrays changed in place](writing-tests.md#arrays-changed-in-place). If you
 want to require the same object instead, set `LevenshteinSettings.setGettersSettersRequireSameObject(true)`.
 
 ### A getter/setter test fails although Expected and Actual look the same

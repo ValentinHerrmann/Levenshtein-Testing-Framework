@@ -289,7 +289,8 @@ A wrong number of arguments is reported as `IllegalArgumentException` (an error 
 If the student declared an array of the wrapper type (`Boolean[]` for `boolean[]`) or vice versa, the student's code
 gets a converted copy. After the call, changed elements are copied back into your array, so you can check a method
 that sorts its argument in place as usual. The two arrays are different objects; for tests about copies of arrays, see
-[Arrays of the wrapper type](matching.md#arrays-of-the-wrapper-type).
+[Arrays of the wrapper type](matching.md#arrays-of-the-wrapper-type). Only
+[`testGettersSetters`](#arrays-changed-in-place) always passes copies and leaves your sample arrays as they are.
 
 ### Numbers
 
@@ -356,17 +357,16 @@ void priceGettersSetters() {
   case fails on it, the test reports the constructor instead. This does not apply to the constructor of a nested
   class that lacks the expected `static`. Every other test that needs these elements still fails. Pass own sample
   values or a setter condition if the type matters.
-* Values are compared by content (`Objects.deepEquals`, and the text of a `StringBuilder` or `StringBuffer`), so a
-  getter or setter may store or return a copy of an array or a `StringBuilder`; failure messages show the elements
-  (`[true, false]`) or the text. The student's code gets a copy of each `StringBuilder` or `StringBuffer`
-  sample, so a getter or setter that changes the text fails, and your samples keep theirs. Pass at least two
+* Values are compared by content (`Objects.deepEquals`, and the text of a `StringBuilder` or `StringBuffer`, also in
+  an array), so a getter or setter may store or return a copy of an array or a `StringBuilder`; failure messages
+  show the elements (`[true, false]`) or the text. Pass at least two
   different values: a single sample that equals the start value of the attribute does not detect a setter that
   does nothing. Objects of a class that does not override `equals` (e.g. a student class) are only equal to
   themselves, so for them the very same object is required.
   To require the very same object for all reference values, set
-  `LevenshteinSettings.setGettersSettersRequireSameObject(true)` (see [Configuration](#configuration)). The
-  student's code then gets your `StringBuilder` samples themselves and may change their text. An array that has to be
-  converted on its way (e.g. a `Boolean[]` attribute with a `boolean[]` getter) is never the same object.
+  `LevenshteinSettings.setGettersSettersRequireSameObject(true)` (see [Configuration](#configuration)). An array that
+  has to be converted on its way (e.g. a `Boolean[]` attribute with a `boolean[]` getter) is never the same object.
+  A change in place is noticed, see [Arrays changed in place](#arrays-changed-in-place).
 * **Setter condition** (`Predicate`, e.g. `v -> v != null`): values that satisfy it must be stored; for other
   values the setter must keep the old value or throw an exception. A condition that throws itself (e.g. a
   `NullPointerException` for `null`) marks the value invalid. Only setters are checked; more complex rules
@@ -408,6 +408,34 @@ Hint: Expected and Actual are different objects, but the very same object is req
 
 * Wrong use (two getters, a method with two parameters, a condition without setter, no sample values for an
   unsupported type) throws an `IllegalArgumentException`.
+
+### Arrays changed in place
+
+`testGettersSetters` gives the student's code a copy of each array sample (also of nested arrays and of the texts in
+it) and of each `StringBuilder` or `StringBuffer`, and compares with your sample. Your samples stay as they are, also
+if the same object is required. So these mistakes fail:
+
+* a setter that changes an element and stores the array;
+* a getter that changes an element of the attribute, e.g. sorts it, also if it returns a copy with the right content;
+* a setter that should reject an invalid value, but changes the old array and throws no exception.
+
+```text
+Method:   setTracks(int[])
+Scenario: setter -> attribute, attribute tracks
+Input:    setTracks([2, 1])
+Expected: [2, 1]
+Actual:   [3, 1]
+(6 of 9 cases failed)
+```
+
+What counts is the content that is stored or returned: a setter that stores a copy may change the array it got.
+If it must not, check that with a test of your own.
+
+Collections and other objects, also as elements of an array, are not copied, so a change inside them is not noticed.
+Pass unmodifiable collections as samples, e.g. `Collections.unmodifiableList(Arrays.asList(1, 2))`: for a valid value,
+a getter or setter that changes the collection then fails with an `UnsupportedOperationException`. `List.of(...)`,
+`Set.of(...)` and `Map.of(...)` are also unmodifiable, but a correct setter that checks `list.contains(null)` fails for
+them with a `NullPointerException`. Failure messages show the first ten elements, so keep sample arrays short.
 
 ## Recursion, loops and streams
 
