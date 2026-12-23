@@ -240,6 +240,13 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
     }
 
     /**
+     * @return a wrapper of the same attribute that expects another type; this wrapper and its verdict stay as they are
+     */
+    AttributeWrapper<T, ?> expecting(Class<?> otherType) {
+        return new AttributeWrapper<>(getParentClassWrapper(), name.expected, TypeRef.ofNullableClass(otherType), expectedModifiers());
+    }
+
+    /**
      * @return the type of the student's field, or {@code null} if the attribute is missing
      */
     Class<?> actualFieldType() {

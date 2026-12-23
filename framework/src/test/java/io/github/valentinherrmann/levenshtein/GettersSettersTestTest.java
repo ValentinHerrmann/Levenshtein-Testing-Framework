@@ -644,4 +644,346 @@ class GettersSettersTestTest {
             assertThatCode(() -> general.testGettersSetters(price, List.of(3, 4.5), getPrice, setPrice)).doesNotThrowAnyException();
         }
     }
+
+    /** #54: attribute, getter and setter consistently have another type than expected. */
+    @Nested
+    class SharedOtherType {
+
+        private final TestClassWrapper<Object> other = new TestClassWrapper<>("TypeFixtures$OtherTypes", TestClassWrapper.PKG, "public", "static");
+
+        private <V> AttributeWrapper<Object, V> field(String name, Class<V> type) {
+            return new AttributeWrapper<>(other, name, type, "private");
+        }
+
+        private MethodWrapper<Object, ?> get(String name, Class<?> type) {
+            return new MethodWrapper<>(other, name, type, "public");
+        }
+
+        private MethodWrapper<Object, Void> set(String name, Class<?> type) {
+            return new MethodWrapper<>(other, name, void.class, new Class<?>[]{type}, "public");
+        }
+
+        @Test
+        void consistentOtherTypePassesButStaysMissing() {
+            AttributeWrapper<Object, Double> amount = field("amount", double.class);
+            MethodWrapper<Object, ?> getAmount = get("getAmount", double.class);
+            MethodWrapper<Object, Void> setAmount = set("setAmount", double.class);
+            assertThatCode(() -> other.testGettersSetters(amount, getAmount, setAmount)).doesNotThrowAnyException();
+            assertThatCode(() -> other.testGettersSetters(amount, getAmount)).doesNotThrowAnyException();
+            assertThatCode(() -> other.testGettersSetters(amount, setAmount)).doesNotThrowAnyException();
+            // the elements are not used anywhere else
+            for (Wrapper<Object> w : List.of(amount, getAmount, setAmount)) {
+                assertThat(w.getOverallExistence()).isEqualTo(WrapperProperty.Existence.MISSING);
+            }
+            assertThat(failure(getAmount::invoke)).contains("is not implemented as expected");
+            assertThat(failure(() -> setAmount.invoke(1.0))).contains("is not implemented as expected");
+            assertThat(failure(amount::getValue)).contains("is not implemented as expected");
+        }
+
+        @Test
+        void wrongBehaviourFailsWithValuesOfTheStudentsType() {
+            assertThat(failure(() -> other.testGettersSetters(field("broken", double.class), get("getBroken", double.class),
+                    set("setBroken", double.class)))).isEqualTo("""
+                    Method:   getBroken()
+                    Scenario: attribute -> getter, attribute broken
+                    Input:    broken = "Alpha"
+                    Expected: "Alpha"
+                    Actual:   "constant"
+                    (10 of 15 cases failed)""");
+        }
+
+        @Test
+        void deviatingNameIsAccepted() {
+            assertThatCode(() -> other.testGettersSetters(field("number", String.class), get("getNumber", String.class),
+                    set("setNumber", String.class))).doesNotThrowAnyException();
+        }
+
+        @Test
+        void differentTypesFailAsBefore() {
+            assertThat(failure(() -> other.testGettersSetters(field("mixed", double.class), get("getMixed", double.class),
+                    set("setMixed", double.class)))).contains("setMixed(double)").contains("is not implemented as expected");
+            assertThat(failure(() -> other.testGettersSetters(field("half", double.class), get("getHalf", double.class),
+                    set("setHalf", double.class)))).contains("is not implemented as expected");
+            assertThat(failure(() -> other.testGettersSetters(field("onlySetter", double.class), get("getOnlySetter", double.class),
+                    set("setOnlySetter", double.class)))).contains("setOnlySetter(double)").contains("is not implemented as expected");
+            assertThat(failure(() -> other.testGettersSetters(field("two", double.class), get("isTwo", double.class))))
+                    .contains("Attribute two");
+            assertThat(failure(() -> other.testGettersSetters(field("two", double.class), get("isTwo", double.class),
+                    set("setTwo", double.class)))).contains("is not implemented as expected");
+            assertThat(failure(() -> other.testGettersSetters(field("two", double[].class), List.of(new double[0]), set("setTwo", double[].class))))
+                    .contains("setTwo(double[])").contains("is not implemented as expected");
+            assertThat(failure(() -> other.testGettersSetters(field("two", boolean.class), set("setTwo", boolean.class))))
+                    .contains("setTwo(boolean)").contains("is not implemented as expected");
+            assertThat(failure(() -> other.testGettersSetters(field("similar", boolean.class), get("getSimilar", boolean.class))))
+                    .contains("Attribute similar").contains("is not implemented as expected");
+            assertThat(failure(() -> other.testGettersSetters(field("overloaded", double.class), set("setOverloaded", double.class))))
+                    .contains("Attribute overloaded").contains("is not implemented as expected");
+            assertThat(failure(() -> other.testGettersSetters(field("fluent", double.class), get("getFluent", double.class),
+                    set("setFluent", double.class)))).contains("setFluent(double)").contains("is not implemented as expected");
+            assertThat(failure(() -> other.testGettersSetters(field("amount", double.class), get("getGhost", double.class),
+                    set("setAmount", double.class)))).contains("is not implemented as expected");
+        }
+
+        @Test
+        void finalAttributeOfTheOtherTypeIsComparedWithTheGetter() {
+            assertThatCode(() -> other.testGetter(field("label", double.class), get("getLabel", double.class)))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        void attributeWithTheExpectedTypeIsNotThisCase() {
+            // only the getter is expected with another type than the student's
+            assertThat(failure(() -> other.testGettersSetters(field("amount", String.class), get("getAmount", double.class))))
+                    .contains("getAmount()").contains("is not implemented as expected");
+        }
+
+        /** Two attributes with a setter each, expected as double. */
+        private static final class Speeds extends ClassWrapper<Object> {
+            final AttributeWrapper<Object, Double> minSpeed = new AttributeWrapper<>(this, "minSpeed", double.class, "private");
+            final AttributeWrapper<Object, Double> maxSpeed = new AttributeWrapper<>(this, "maxSpeed", double.class, "private");
+            final MethodWrapper<Object, Void> setMinSpeed =
+                    new MethodWrapper<>(this, "setMinSpeed", void.class, new Class<?>[]{double.class}, "public");
+            final MethodWrapper<Object, Void> setMaxSpeed =
+                    new MethodWrapper<>(this, "setMaxSpeed", void.class, new Class<?>[]{double.class}, "public");
+
+            Speeds(String name) {
+                super("TypeFixtures$" + name, TestClassWrapper.PKG, "public", "static");
+            }
+
+            @Override
+            public Object getObj(boolean forceNew) {
+                return getObj(forceNew, null);
+            }
+        }
+
+        @Test
+        void setterOfAnotherAttributeIsNotUsed() {
+            Speeds crossed = new Speeds("CrossedSetter");
+            assertThat(failure(() -> crossed.testGettersSetters(crossed.maxSpeed, crossed.setMaxSpeed)))
+                    .contains("setMaxSpeed(double)").contains("is not implemented as expected");
+            Speeds missing = new Speeds("MissingSecondSetter");
+            assertThat(failure(() -> missing.testGettersSetters(missing.maxSpeed, missing.setMaxSpeed)))
+                    .contains("setMaxSpeed(double)").contains("is not implemented as expected");
+            assertThatCode(() -> missing.testGettersSetters(missing.minSpeed, missing.setMinSpeed))
+                    .doesNotThrowAnyException();
+        }
+
+        /** A setter with a deviating name, next to wrappers that do not expect it. */
+        private static final class Numbers extends ClassWrapper<Object> {
+            final AttributeWrapper<Object, String> number = new AttributeWrapper<>(this, "number", String.class, "private");
+            final MethodWrapper<Object, String> getNumber = new MethodWrapper<>(this, "getNumber", String.class, "public");
+            final MethodWrapper<Object, Void> setNumber =
+                    new MethodWrapper<>(this, "setNumber", void.class, new Class<?>[]{String.class}, "public");
+            // the name of the student's setter, but another number of parameters
+            final MethodWrapper<Object, Void> setNumbr =
+                    new MethodWrapper<>(this, "setNumbr", void.class, new Class<?>[]{}, "public");
+
+            Numbers() {
+                super("TypeFixtures$OtherTypes", TestClassWrapper.PKG, "public", "static");
+            }
+
+            @Override
+            public Object getObj(boolean forceNew) {
+                return getObj(forceNew, null);
+            }
+        }
+
+        @Test
+        void deviatingNameThatNoOtherWrapperExpectsIsAccepted() {
+            Numbers w = new Numbers();
+            assertThatCode(() -> w.testGettersSetters(w.number, w.getNumber, w.setNumber)).doesNotThrowAnyException();
+        }
+
+        /** A class with a final price that the constructor sets. */
+        private static final class Fixed extends ClassWrapper<Object> {
+            final ConstructorWrapper<Object> constructor =
+                    new ConstructorWrapper<>(this, new Class<?>[]{double.class}, "public");
+            final AttributeWrapper<Object, Double> price = new AttributeWrapper<>(this, "price", double.class, "private", "final");
+            final MethodWrapper<Object, Double> getPrice = new MethodWrapper<>(this, "getPrice", double.class, "public");
+
+            Fixed() {
+                super("TypeFixtures$FinalPrice", TestClassWrapper.PKG, "public", "static");
+            }
+
+            @Override
+            public Object getObj(boolean forceNew) {
+                return getObj(forceNew, constructor, 2.5);
+            }
+        }
+
+        @Test
+        void finalAttributeNeedsTheConstructor() {
+            Fixed w = new Fixed();
+            assertThat(failure(() -> w.testGettersSetters(w.price, w.getPrice)))
+                    .contains("Constructor").contains("is not implemented as expected");
+        }
+
+        /** A class whose default object uses one of two constructors. */
+        private static final class TwoConstructors extends ClassWrapper<Object> {
+            final ConstructorWrapper<Object> empty = new ConstructorWrapper<>(this, "public");
+            final ConstructorWrapper<Object> priced = new ConstructorWrapper<>(this, new Class<?>[]{double.class}, "public");
+            final AttributeWrapper<Object, Double> price = new AttributeWrapper<>(this, "price", double.class, "private");
+            final MethodWrapper<Object, Double> getPrice = new MethodWrapper<>(this, "getPrice", double.class, "public");
+
+            TwoConstructors() {
+                super("TypeFixtures$ThrowingDefaultConstructor", TestClassWrapper.PKG, "public", "static");
+            }
+
+            @Override
+            public Object getObj(boolean forceNew) {
+                return getObj(forceNew, empty);
+            }
+        }
+
+        @Test
+        void throwingDefaultConstructorIsNotHidden() {
+            TwoConstructors w = new TwoConstructors();
+            assertThat(failure(() -> w.testGettersSetters(w.price, w.getPrice)))
+                    .contains("Actual:      IllegalStateException: not today");
+        }
+
+        /** A class whose only constructor takes the price. */
+        private static final class Uninitialized extends ClassWrapper<Object> {
+            final ConstructorWrapper<Object> constructor =
+                    new ConstructorWrapper<>(this, new Class<?>[]{double.class}, "public");
+            final AttributeWrapper<Object, Double> price = new AttributeWrapper<>(this, "price", double.class, "private");
+            final MethodWrapper<Object, Double> getPrice = new MethodWrapper<>(this, "getPrice", double.class, "public");
+            final MethodWrapper<Object, Void> setPrice =
+                    new MethodWrapper<>(this, "setPrice", void.class, new Class<?>[]{double.class}, "public");
+
+            Uninitialized() {
+                super("TypeFixtures$UninitializedField", TestClassWrapper.PKG, "public", "static");
+            }
+
+            @Override
+            public Object getObj(boolean forceNew) {
+                return getObj(forceNew, constructor, 2.5);
+            }
+        }
+
+        @Test
+        void failureWithoutConstructorIsReportedAsTheConstructorFailure() {
+            Uninitialized w = new Uninitialized();
+            assertThat(failure(() -> w.testGettersSetters(w.price, w.setPrice)))
+                    .contains("Constructor").contains("is not implemented as expected").doesNotContain("NullPointerException");
+            assertThatCode(() -> w.testGettersSetters(w.price, w.getPrice)).doesNotThrowAnyException();
+        }
+
+        @Test
+        void enumThatCannotBeInitializedFailsAsBefore() {
+            assertThat(failure(() -> other("UnloadableEnum").testGettersSetters(
+                    new AttributeWrapper<>(other("UnloadableEnum"), "mode", double.class, "private"),
+                    new MethodWrapper<>(other("UnloadableEnum"), "setMode", void.class, new Class<?>[]{double.class}, "public"))))
+                    .contains("setMode(double)").contains("is not implemented as expected");
+        }
+
+        private static TestClassWrapper<Object> other(String name) {
+            return new TestClassWrapper<>("TypeFixtures$" + name, TestClassWrapper.PKG, "public", "static");
+        }
+
+        @Test
+        void typeWithoutSampleValuesFailsAsBefore() {
+            assertThat(failure(() -> other.testGettersSetters(field("list", double.class), get("getList", double.class))))
+                    .contains("Attribute list").contains("is not implemented as expected");
+            assertThat(failure(() -> other.testGettersSetters(field("series", double.class), get("getSeries", double.class))))
+                    .contains("Attribute series").contains("is not implemented as expected");
+            assertThat(failure(() -> other.testGettersSetters(field("series", double.class), set("setSeries", double.class))))
+                    .contains("setSeries(double)").contains("is not implemented as expected");
+            assertThat(failure(() -> other.testGettersSetters(field("money", double.class), get("getMoney", double.class))))
+                    .contains("Attribute money").contains("is not implemented as expected");
+            assertThat(failure(() -> other.testGettersSetters(field("money", double.class), set("setMoney", double.class))))
+                    .contains("setMoney(double)").contains("is not implemented as expected");
+        }
+
+        @Test
+        void ownSampleValuesAndConditionsAreWrittenForTheExpectedType() {
+            AttributeWrapper<Object, Double> amount = field("amount", double.class);
+            MethodWrapper<Object, Void> setAmount = set("setAmount", double.class);
+            assertThat(failure(() -> other.testGettersSetters(amount, List.of(1.5), setAmount)))
+                    .contains("setAmount(double)").contains("is not implemented as expected");
+            assertThat(failure(() -> other.testGettersSetters(amount, (Double d) -> d >= 0, setAmount)))
+                    .contains("setAmount(double)").contains("is not implemented as expected");
+        }
+
+        @Test
+        void missingSampleValuesAreAMistakeOfTheTestForEveryStudent() {
+            assertThatThrownBy(() -> other.testGettersSetters(field("amount", int[].class), set("setAmount", int[].class)))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("cannot generate sample values for the type int[]");
+            // a getter alone needs none, also for the expected type
+            assertThatCode(() -> other.testGettersSetters(field("amount", int[].class), get("getAmount", int[].class)))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        void nullIsOnlyUsedIfTheExpectedTypeAllowsIt() {
+            assertThatCode(() -> other.testGettersSetters(field("strict", double.class), set("setStrict", double.class)))
+                    .doesNotThrowAnyException();
+            assertThat(failure(() -> other.testGettersSetters(field("strict", Double.class), set("setStrict", Double.class))))
+                    .contains("Input:    setStrict(null)").contains("NullPointerException").endsWith("(1 of 6 cases failed)");
+        }
+
+        @Test
+        void expectedModifiersAreKept() {
+            assertThat(new AttributeWrapper<>(other, "amount", double.class, "private", "final?").expecting(String.class).expectedModifiers())
+                    .containsExactly("private", "final?");
+            // with IGNORE a missing static makes the elements unusable, also here
+            LevenshteinSettings.setUnexpectedModifiers(LevenshteinSettings.UnexpectedModifiers.IGNORE);
+            AttributeWrapper<Object, Double> amount = field("amount", double.class);
+            MethodWrapper<Object, ?> getter = new MethodWrapper<>(other, "getAmount", double.class, "public", "static");
+            assertThat(failure(() -> other.testGettersSetters(amount, getter))).contains("Attribute amount");
+        }
+
+        /** A class wrapper whose default object needs a constructor with the price. */
+        private static final class Priced extends ClassWrapper<Object> {
+            final ConstructorWrapper<Object> constructor =
+                    new ConstructorWrapper<>(this, new Class<?>[]{double.class, int.class, double.class}, "public");
+            final AttributeWrapper<Object, Double> price = new AttributeWrapper<>(this, "price", double.class, "private");
+            final AttributeWrapper<Object, Double> fixed = new AttributeWrapper<>(this, "fixed", double.class, "private", "final");
+            final MethodWrapper<Object, Double> getPrice = new MethodWrapper<>(this, "getPrice", double.class, "public");
+            final MethodWrapper<Object, Double> getFixed = new MethodWrapper<>(this, "getFixed", double.class, "public");
+            final MethodWrapper<Object, Void> setPrice =
+                    new MethodWrapper<>(this, "setPrice", void.class, new Class<?>[]{double.class}, "public");
+
+            Priced(String name) {
+                super("TypeFixtures$" + name, TestClassWrapper.PKG, "public", "static");
+            }
+
+            @Override
+            public Object getObj(boolean forceNew) {
+                return getObj(forceNew, constructor, 2.5, 4, 100.0);
+            }
+        }
+
+        @Test
+        void constructorWithTheSameOtherTypeIsNotNeeded() {
+            Priced w = new Priced("OtherTypeInConstructor");
+            assertThatCode(() -> w.testGettersSetters(w.price, w.getPrice, w.setPrice)).doesNotThrowAnyException();
+            assertThat(failure(w::newObj)).contains("Constructor").contains("is not implemented as expected");
+            // the value of a final attribute comes from the constructor
+            assertThat(failure(() -> w.testGettersSetters(w.fixed, w.getFixed))).contains("Constructor").contains("is not implemented as expected");
+        }
+
+        @Test
+        void otherMistakesOfTheConstructorStillFail() {
+            Priced broken = new Priced("BrokenConstructor");
+            assertThat(failure(() -> broken.testGettersSetters(broken.price, broken.getPrice)))
+                    .contains("Constructor").contains("is not implemented as expected");
+            Priced throwing = new Priced("ThrowingConstructor");
+            assertThat(failure(() -> throwing.testGettersSetters(throwing.price, throwing.getPrice)))
+                    .contains("Actual:      IllegalStateException: not today");
+        }
+
+        @Test
+        void constructorIsMissingOnlyBecauseOfTheOtherType() {
+            assertThat(new Priced("OtherTypeInConstructor").constructor.missingOnlyBecauseOf(double.class, String.class)).isTrue();
+            assertThat(new Priced("OtherTypeInConstructor").constructor.missingOnlyBecauseOf(double.class, int.class)).isFalse();
+            assertThat(new Priced("OtherTypeInConstructor").constructor.missingOnlyBecauseOf(int.class, String.class)).isFalse();
+            assertThat(new Priced("BrokenConstructor").constructor.missingOnlyBecauseOf(double.class, String.class)).isFalse();
+            assertThat(new Priced("ThrowingConstructor").constructor.missingOnlyBecauseOf(double.class, String.class)).isFalse();
+            ConstructorWrapper<Object> unresolved = new ConstructorWrapper<>(new TestClassWrapper<>("TypeFixtures$BrokenConstructor", TestClassWrapper.PKG),
+                    new Object[]{double.class, ClassWrapper.reference("Nothing", "nowhere"), String.class}, "public");
+            assertThat(unresolved.missingOnlyBecauseOf(double.class, String.class)).isFalse();
+        }
+    }
 }

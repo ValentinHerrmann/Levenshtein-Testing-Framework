@@ -14,7 +14,7 @@ If you start a new exam, you do not need this page: the other guides describe th
 ## Unreleased
 
 Changes since 2026.12.0. Existing tests need no change, except tests about copies of arrays (see the first entry).
-Most entries only change student-facing texts; the first four can change results.
+Most entries only change student-facing texts; the first five can change results.
 
 * **More types deviate instead of being missing** (#53, #56): one rule holds for attributes, return types and
   parameters, see [Types](matching.md#types). The structural tests of these elements still fail, but behavioural
@@ -27,16 +27,28 @@ Most entries only change student-facing texts; the first four can change results
     also nested), as attribute, return type or parameter. The arrays are converted, see
     [Arrays of the wrapper type](matching.md#arrays-of-the-wrapper-type).
 
-  In all three cases the report of the element no longer has the line "type does not match: not used for further
-  testing", and a method or constructor that was reported as `MISSING` is a `DEVIATION`. A method or constructor
-  that was found before is still the one that is used: the new parameter types only count if there is no closer
-  candidate. A test that relied on such an element being `MISSING` now runs.
+  In all three cases the report of the element no longer says that the type does not match, and a method or
+  constructor that was reported as `MISSING` is a `DEVIATION`. A method or constructor that was found before is
+  still the one that is used: the new parameter types only count if there is no closer candidate. A test that
+  relied on such an element being `MISSING` now runs.
   `Utils.safeCast` and `Utils.verifyType` follow the same rule. An argument or attribute value for a more general
   type of the student has the expected type: `setValue(obj, 3)` for an expected `double` stores `3.0` in a
   `Comparable` or `Object` attribute.
 
   A converted array is a different object than the array of the test. A test that is about copies of arrays needs an
   assertion of the actual type first, see [Arrays of the wrapper type](matching.md#arrays-of-the-wrapper-type).
+* **Getters and setters with a consistently wrong type** (#54): `testGettersSetters` and `testGetter` calls
+  without own sample values and without setter condition now run with the student's type if attribute, getter and
+  setter consistently have the same other type, for which values can be generated (e.g. `String` for `double`),
+  see [Getters and setters](writing-tests.md#getters-and-setters). Results that can change:
+  * such a test passes if the getter and setter work (before: it failed);
+  * if they do not work, it still fails, now with the failure block of the failing case (before: "... is not
+    implemented as expected");
+  * this also holds if the constructor of the default object takes that type as well: the test then uses an object
+    created without constructor, and reports the constructor if a case fails.
+
+  The structural tests of these elements and all other behaviour tests that need them still fail. To require the
+  expected type in such a test too, pass own sample values or a setter condition.
 * **Inner classes with a parameter of a missing class** (#53): a constructor of an inner class (`static` left out)
   is `MISSING` if one of its expected parameter types is a student class that does not exist, as for every other
   class (before: `DEVIATES`).
@@ -73,8 +85,9 @@ Most entries only change student-facing texts; the first four can change results
   generated subclass.
 * **Another type is a deviation in the report**: an attribute, method or constructor that is found by its
   name (or, for a constructor, its number of parameters) but has another type is reported as `DEVIATION`
-  with the student's signature and "type does not match: not used for further testing", instead of
-  `MISSING` without it. Its verdict stays `MISSING`, so scores do not change. See
+  with the student's signature and "type does not match: tests that need the expected type fail", instead of
+  `MISSING` without it. Its verdict stays `MISSING`, so scores do not change (except for `testGettersSetters`,
+  see above). See
   [How Matching Works](matching.md#a-found-element-with-another-type).
 * **Failures inside a call**: a failure that the student code did not throw itself (an argument or result
   that does not fit, an abstract method, a class without `extends`, a mock) is now a failure block with the

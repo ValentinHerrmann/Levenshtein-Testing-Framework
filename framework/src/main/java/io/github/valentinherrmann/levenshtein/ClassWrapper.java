@@ -944,6 +944,10 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
      * setter -> getter. If one fails, the test fails with a message describing all three.
      * The cached default instance ({@link #getObj()}) is not changed.
      *
+     * <p>If attribute, getter and setter consistently have another type than expected, one with generated sample
+     * values (e.g. {@code String} for {@code double}), the test runs with that type; the wrappers stay missing. The
+     * overloads with own sample values or a setter condition require the expected type.</p>
+     *
      * @param attribute the attribute the getter and setter belong to
      * @param gettersSetters a getter (no parameters) and/or a setter (one parameter)
      * @throws IllegalArgumentException if the method wrappers are neither one getter nor one setter

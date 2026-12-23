@@ -48,11 +48,15 @@ return-type problem. It is not reported as a missing method.
 ### A found element with another type
 
 An element whose type does not match stays `MISSING`: behavioural tests cannot use it. Its structural
-report still shows it as a `DEVIATION` with the student's signature and the line "type does not match: not
-used for further testing", so the student sees what to change. This covers an attribute with another type
+report still shows it as a `DEVIATION` with the student's signature and the line "type does not match: tests
+that need the expected type fail", so the student sees what to change. This covers an attribute with another type
 (e.g. `ArrayList<String>` for `String[]`, `long[]` for `int[]`), a method with another return type,
 and, if nothing else qualifies, the closest method by name with other parameter types or a constructor with
 as many parameters but other types. Elements that are not found at all are still reported as `MISSING`.
+
+The only exception is `testGettersSetters` without own sample values and without setter condition: if attribute,
+getter and setter consistently have the same other type, it runs with values of that type, see
+[Getters and setters](writing-tests.md#getters-and-setters). The structural tests of these elements still fail.
 
 Each wrapper looks up its element **once**, on first use, inside a supervised test. Only members *declared in
 the class itself* are considered, not inherited ones (see [Methods](#methods)).
@@ -443,7 +447,7 @@ line per missing part (`missing superclass: Base`, `missing interface: Drivable`
 |---|---|---|
 | `EXACT` | passes | works |
 | `DEVIATES` | **fails** with a `DEVIATION` message | **works**, on the student's actual element |
-| `MISSING` | **fails** with a `MISSING` message | **fails**: "... is not implemented as expected. See structural Tests" |
+| `MISSING` | **fails** with a `MISSING` message | **fails**: "... is not implemented as expected. See structural Tests" (one exception: [another type](#a-found-element-with-another-type)) |
 
 So a student with one typo loses the structural point once and still gets every behavioural point. A student
 who is missing a method loses the structural point and every behavioural test that needs that method. See

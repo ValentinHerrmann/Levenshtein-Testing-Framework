@@ -52,6 +52,9 @@ public class ConstructorWrapper<T> extends Wrapper<T>
      */
     private Constructor<?> otherTypes;
 
+    /** The latest failure because the constructor is missing. */
+    private AssertionError notImplemented;
+
     /**
      * Constructs a new ConstructorWrapper for verifying a class constructor.
      *
@@ -99,8 +102,21 @@ public class ConstructorWrapper<T> extends Wrapper<T>
 
     @Override
     public void verifyExistence(boolean throwAssertion) {
-        super.verifyExistence(Messages.CONSTRUCTOR_NOT_IMPLEMENTED.format(
-                this.expectedToString(), getParentClassWrapper().name.expected), throwAssertion);
+        try {
+            super.verifyExistence(Messages.CONSTRUCTOR_NOT_IMPLEMENTED.format(
+                    this.expectedToString(), getParentClassWrapper().name.expected), throwAssertion);
+        }
+        catch (AssertionError e) {
+            notImplemented = e;
+            throw e;
+        }
+    }
+
+    /**
+     * @return whether the error is the latest "not implemented" failure of this constructor
+     */
+    boolean hasThrown(AssertionError error) {
+        return notImplemented == error;
     }
 
     /**
@@ -363,6 +379,28 @@ public class ConstructorWrapper<T> extends Wrapper<T>
     @Override
     protected boolean foundWithOtherType() {
         return constructor == null && otherTypes != null;
+    }
+
+    /**
+     * Whether the constructor is only missing because the student uses another type for an attribute.
+     *
+     * @param expected the expected type of the attribute
+     * @param student the student's type of the attribute
+     * @return whether a constructor would match if {@code student} were accepted for {@code expected}
+     */
+    boolean missingOnlyBecauseOf(Class<?> expected, Class<?> student) {
+        ensureChecked();
+        if (!foundWithOtherType()) {
+            return false;
+        }
+        Class<?>[] actual = otherTypes.getParameterTypes();
+        for (int i = 0; i < actual.length; i++) {
+            boolean replaced = paramTypes[i] == expected && actual[i] == student;
+            if (!replaced && (paramTypes[i] == null || Utils.typeDeviation(paramTypes[i], actual[i]) < 0)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

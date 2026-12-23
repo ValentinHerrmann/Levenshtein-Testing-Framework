@@ -68,11 +68,12 @@ public enum Messages {
 
     /**
      * Appended to a deviation when the element was found, but a type does not match (attribute type, return type
-     * or parameter types), so behavioural tests cannot use it.
+     * or parameter types). Behavioural tests cannot use it, except {@code testGettersSetters} if attribute, getter
+     * and setter share that type.
      */
     TYPE_MISMATCH(
-            "Typ passt nicht: wird für weitere Tests nicht verwendet",
-            "type does not match: not used for further testing"),
+            "Typ passt nicht: Tests, die den erwarteten Typ brauchen, schlagen fehl",
+            "type does not match: tests that need the expected type fail"),
 
     /**
      * Appended to a deviation when the actual element has modifiers that are not expected.
