@@ -1,5 +1,6 @@
 package io.github.valentinherrmann.levenshtein;
 
+import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.InvocationInterceptor;
 import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
@@ -19,7 +20,8 @@ import java.util.Set;
 /**
  * Keeps state from leaking from one test into the next: before each test it forgets the default instances of
  * the class wrappers and resets attributes that the student declared {@code static} although the test expects an
- * instance attribute (issue #35).
+ * instance attribute (issue #35). It also ends all {@linkplain StaticMock static mocks}, before anything else, so no
+ * lookup or initialisation meets a replaced method.
  *
  * <p><b>Default instances.</b> {@link ClassWrapper#getObj()} caches the default instance of a class, and
  * {@code invoke(...)}, {@code getValue()} and {@code setValue(...)} without an object use it. An object that one
@@ -42,11 +44,13 @@ import java.util.Set;
  *   <li>Within one test the state stays shared on purpose: that is the wrong behaviour the student should see.</li>
  * </ul>
  *
- * <p><b>Dynamic tests.</b> This extension does not reset between the tests of a {@code @TestFactory} method. The tests
- * of {@link Failure#caseGroupTestFactory} reset the same state themselves.</p>
+ * <p><b>Dynamic tests.</b> This extension resets before a {@code @TestFactory} method, but not between its tests. The
+ * tests of {@link Failure#caseGroupTestFactory} reset the same state themselves.</p>
+ *
+ * <p><b>Static mocks</b> also end after each test and after the tests of each {@code @TestFactory} method.</p>
  *
  * <p>The extension is part of {@link LevenshteinTest} and {@link HiddenLevenshteinTest}. Once per test, before
- * the first {@code @BeforeEach} method or else before the test method, it first checks all attribute wrappers
+ * the first {@code @BeforeEach} method or else before the test or factory method, it first checks all attribute wrappers
  * created so far (their lookup runs once anyway), so the initial value is recorded before the first test can
  * change it, and then resets. Consequences:</p>
  * <ul>
@@ -67,7 +71,7 @@ import java.util.Set;
  * JUnit registers Ares first and its interceptor wraps this one: the lookups and class initialisations triggered
  * here run supervised, like every other lookup. Keep that order.</p>
  */
-public class StaticStateReset implements InvocationInterceptor {
+public class StaticStateReset implements InvocationInterceptor, AfterEachCallback {
 
     private static final ExtensionContext.Namespace NAMESPACE = ExtensionContext.Namespace.create(StaticStateReset.class);
 
@@ -102,6 +106,24 @@ public class StaticStateReset implements InvocationInterceptor {
         invocation.proceed();
     }
 
+    @Override
+    public <T> T interceptTestFactoryMethod(Invocation<T> invocation,
+                                            ReflectiveInvocationContext<Method> invocationContext,
+                                            ExtensionContext extensionContext) throws Throwable {
+        resetOncePerTest(extensionContext);
+        return invocation.proceed();
+    }
+
+    /**
+     * Ends all static mocks after a test, for a {@code @TestFactory} after its dynamic tests, so no replaced method
+     * reaches code that runs before the next reset, e.g. a {@code @BeforeAll} or {@code @MethodSource} method of a later
+     * test class.
+     */
+    @Override
+    public void afterEach(ExtensionContext context) {
+        StaticMock.endAll();
+    }
+
     /**
      * Resets (see {@link #resetAll()}) unless it already happened for this test, e.g. before an earlier
      * {@code @BeforeEach} method of the same test.
@@ -117,12 +139,21 @@ public class StaticStateReset implements InvocationInterceptor {
     }
 
     /**
-     * Forgets the default instances of all registered class wrappers (unless
+     * Ends all static mocks, then forgets the default instances of all registered class wrappers (unless
      * {@link LevenshteinSettings#isNewDefaultObjectPerTest()} is switched off), checks all registered attribute
      * wrappers (recording the initial values of attributes with an unexpected {@code static}) and writes the
      * recorded initial values back.
      */
     static void resetAll() {
+        try {
+            StaticMock.endAll();
+        }
+        finally {
+            resetState();
+        }
+    }
+
+    private static void resetState() {
         if (LevenshteinSettings.isNewDefaultObjectPerTest()) {
             for (ClassWrapper<?> wrapper : live(CLASS_WRAPPERS)) {
                 wrapper.forgetDefaultObj();

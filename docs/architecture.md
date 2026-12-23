@@ -33,7 +33,7 @@ flowchart TB
         MW["AttributeWrapper<br/>MethodWrapper<br/>ConstructorWrapper"]
         W["Wrapper&lt;T&gt;"]
         WP["WrapperProperty&lt;T&gt;"]
-        U["Failure · Mock · GradingOverview<br/>LevenshteinSettings · Messages · Utils"]
+        U["Failure · Mock · StaticMock · GradingOverview<br/>LevenshteinSettings · Messages · Utils"]
         CW --> W
         MW --> W
         W --> WP
@@ -81,8 +81,8 @@ supervision (`@LevenshteinTest` + `@Policy`).
    A `DEVIATES` element is used as it is; a `MISSING` one fails the call. Exceptions of student code become a
    [failure block](writing-tests.md#reporting-failures) (`Failure`).
 5. **Between tests**, `StaticStateReset` (part of `@LevenshteinTest`) forgets the default instances of the class
-   wrappers and resets attributes that are `static` although the test expects instance attributes, so tests do
-   not influence each other.
+   wrappers and resets attributes that are `static` although the test expects instance attributes, and it ends
+   all static mocks, also after each test, so tests do not influence each other.
 
 ## Packages and classes
 
@@ -91,7 +91,7 @@ supervision (`@LevenshteinTest` + `@Policy`).
 | Class | Role |
 |---|---|
 | `Wrapper<T>` | Base of all wrappers: expected name and modifiers, verdict, messages, missing/unexpected modifiers |
-| `ClassWrapper<T>` | A class, abstract class or interface: superclass, interfaces, instantiation (`newObj`, `newObjWithoutConstructor`, `newObjOverriding`, `mock`), `testGettersSetters`, `assertNoLoops`, `assertNoStreams`, `ClassWrapper.reference(name, package)` |
+| `ClassWrapper<T>` | A class, abstract class or interface: superclass, interfaces, instantiation (`newObj`, `newObjWithoutConstructor`, `newObjOverriding`, `mock`, `mockStatic`), `testGettersSetters`, `assertNoLoops`, `assertNoStreams`, `ClassWrapper.reference(name, package)` |
 | `AttributeWrapper<T,V>`, `MethodWrapper<T,R>`, `ConstructorWrapper<T>` | Members: lookup, `getValue`/`setValue`, `invoke`, `invokeExpectingException`; methods also `assertNoLoops`, `assertNoStreams`, `assertUsesStreams`, `assertRecursive`; constructors also `assertPassesToSuper`, `assertPassesDerivedToSuper` |
 | `GenericClassWrapper<T>` | Wraps a class that is already loaded; used for the student's *actual* superclass and interfaces, not for expected classes |
 | `WrapperProperty<T>` | Expected vs. actual value of one part plus its `Existence` |
@@ -99,12 +99,14 @@ supervision (`@LevenshteinTest` + `@Policy`).
 | `Failure` | The structured failure block (`Method:`, `Scenario:`, `Input:`, `Expected:`, `Actual:`), also for your own checks; runs many cases (`forEachCase`, or one test per case group with `caseGroupTestFactory`) and detects stack overflow and out of memory errors (`isResourceError`) |
 | `GradingOverview` | Developer tool: Markdown table of tasks, tests and points for the problem statement |
 | `Mock<T>` | Test-owned overrides and call records on an object of a student class |
+| `StaticMock<T>` | Test-owned overrides and call records for the static methods of a student class |
+| `StaticMockDispatch` | Connects the code put into a student class with its `StaticMock`; public for technical reasons only |
 | `LevenshteinTest` / `HiddenLevenshteinTest` | Composed annotations: `@Public`/`@Hidden` + `@StrictTimeout(5)` + `@MirrorOutput` + `@ExtendWith(StaticStateReset.class)` |
-| `StaticStateReset` | JUnit extension that, before each test, forgets the default instances and resets unexpectedly `static` attributes |
+| `StaticStateReset` | JUnit extension that, before each test and `@TestFactory` method, forgets the default instances and resets unexpectedly `static` attributes, and ends static mocks |
 | `LevenshteinSettings` | Runtime configuration: language, thresholds, decimals, getter/setter comparison and lookup, unexpected modifiers, default instance per test, attributes declared again, hints for missing modifiers |
 | `Messages` | German/English feedback texts |
 | `Utils` | Levenshtein distance, type compatibility, `safeCast` |
-| `TypeRef`, `Invocations`, `GettersSettersTest`, `MockClasses`, `StudentCode`, `CodeCheck`, `ValueTypes`, `SuperCall` (package-private) | Member types given as `ClassWrapper`, calling student code, getter/setter test, generated subclasses, reading class files, checks of loops, streams and recursion, types of the values in a call, arguments of `super(...)` |
+| `TypeRef`, `Invocations`, `GettersSettersTest`, `MockClasses`, `MockState`, `StaticMockTransformer`, `StudentCode`, `CodeCheck`, `ValueTypes`, `SuperCall` (package-private) | Member types given as `ClassWrapper`, calling student code, getter/setter test, generated subclasses, overrides and call records of mocks, putting static mocks into a class, reading class files, checks of loops, streams and recursion, types of the values in a call, arguments of `super(...)` |
 
 **`example-maven/`** and **`example-gradle/`** (not published): the same example exercise as two standalone
 projects, one per build tool. Their `assignment/` and `test/` folders are identical (CI checks this) except
@@ -152,6 +154,7 @@ classDiagram
         +newObjWithoutConstructor() Object
         +newObjOverriding(Map overrides) Object
         +mock() Mock~T~
+        +mockStatic() StaticMock~T~
         +testGettersSetters(AttributeWrapper attribute, ...)
         +assertNoLoops()
         +assertNoStreams()
@@ -240,6 +243,9 @@ classDiagram
 
 ### Failures, mocks and settings
 
+A `ClassWrapper` creates a `Mock` for one object of its class and a `StaticMock` for its static methods; both
+identify the methods to replace and to check by their `MethodWrapper`.
+
 ```mermaid
 classDiagram
     direction LR
@@ -292,6 +298,18 @@ classDiagram
         +assertNotCalled(MethodWrapper method)
         +resetCalls()
     }
+    class StaticMock~T~ {
+        <<final>>
+        +override(MethodWrapper method, Function function) StaticMock~T~
+        +returning(MethodWrapper method, Object value) StaticMock~T~
+        +othersReturnDefaults() StaticMock~T~
+        +callCount(MethodWrapper method) long
+        +calls(MethodWrapper method) List~Object[]~
+        +assertCalled(MethodWrapper method, int times)
+        +assertNotCalled(MethodWrapper method)
+        +resetCalls()
+        +close()
+    }
     class LevenshteinSettings {
         <<final>>
         +setLanguage(Language language)$
@@ -327,11 +345,14 @@ classDiagram
     class ClassWrapper~T~ {
         <<abstract>>
         +mock() Mock~T~
+        +mockStatic() StaticMock~T~
     }
     class MethodWrapper["MethodWrapper&lt;T, R&gt;"]
 
     ClassWrapper ..> Mock : creates
     Mock --> MethodWrapper : overrides, records calls
+    ClassWrapper ..> StaticMock : creates
+    StaticMock --> MethodWrapper : overrides, records calls
     Failure ..> MethodWrapper : Method line
     Failure ..> CaseGroup : one test per group
     GradingOverview ..> Row

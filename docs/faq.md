@@ -21,6 +21,11 @@ The templates take the newest release from Maven Central, release candidates inc
 to keep an exam on one release. These docs describe the newest release; changes between versions are listed in
 [Versions and Migrating](migration.md).
 
+### mockStatic() needs the Byte Buddy agent
+
+Load `byte-buddy-agent.jar` with a second `-javaagent` option when the test JVM starts, as the templates do. See
+[Agent for static mocks](ares-setup.md#agent-for-static-mocks).
+
 ### Gradle: "Gradle was selected but no Gradle descriptor is present"
 
 The policy says `JAVA_USING_GRADLE_...`, but the test JVM's working directory has no `build.gradle`. Use the
@@ -163,7 +168,8 @@ the class names it, and `setValue` writes both, see
 ### Results depend on the order of the tests
 
 Before each test, `@LevenshteinTest` gives every class wrapper a new default object and resets student attributes
-that are `static` although an instance attribute is expected. What still carries over from one test to the next:
+that are `static` although an instance attribute is expected. It also ends all static mocks (`mockStatic()`), before
+and after each test. What still carries over from one test to the next:
 
 * `static final` attributes and the *content* of a static list or map, see [Modifiers](matching.md#modifiers);
 * attributes that the test expects to be `static`, and static attributes without a wrapper;
@@ -187,6 +193,7 @@ that are `static` although an instance attribute is expected. What still carries
   more general type, see [Types](matching.md#types)); reordered parameters are `MISSING`.
 * Mocks (`mock()`, `newObjOverriding`) cannot replace `final` classes or methods, records, enums, sealed
   classes, `static` or `private` methods, or constructors, and an attribute read directly by student code
-  bypasses every override. See [Independent Tests and Mocks](independent-tests.md#limits). For a wrong superclass
-  constructor, see
+  bypasses every override. Static methods need `mockStatic()`, which cannot replace constructors, static
+  initialisers or classes of the JDK. See [Independent Tests and Mocks](independent-tests.md#limits). For a wrong
+  superclass constructor, see
   [A subclass constructor calls a broken superclass constructor](independent-tests.md#a-subclass-constructor-calls-a-broken-superclass-constructor).

@@ -97,6 +97,7 @@ tasks.register('verifyAresReservedPackages') {
 tasks.register('copyAresRuntimeJars', Copy) {
     from(configurations.aresAgent) { rename { 'ares-agent.jar' } }
     from(configurations.runtimeClasspath.filter { it.name.startsWith('aspectjrt') }) { rename { 'aspectjrt.jar' } }
+    from(configurations.testRuntimeClasspath.filter { it.name.startsWith('byte-buddy-agent') }) { rename { 'byte-buddy-agent.jar' } }
     into layout.buildDirectory.dir('ares')
 }
 
@@ -118,6 +119,7 @@ tasks.named('test', Test) {
     def ares = layout.buildDirectory.dir('ares').get().asFile
     jvmArgs = [
             "-javaagent:${ares}/ares-agent.jar".toString(),
+            "-javaagent:${ares}/byte-buddy-agent.jar".toString(), // for mockStatic()
             "-Xbootclasspath/a:${ares}/aspectjrt.jar".toString(),
             '--add-exports', 'java.base/java.lang=ALL-UNNAMED',
             '--add-exports', 'java.base/jdk.internal.misc=ALL-UNNAMED',

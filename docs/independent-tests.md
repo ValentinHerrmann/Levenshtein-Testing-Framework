@@ -1,14 +1,14 @@
 # Independent Tests and Mocks
 
-How to create objects without the student's constructor, replace single student methods with test code, and
-check that a method was called or what a constructor passes to `super(...)`, so that a mistake in one student member
-fails only the tests of that member.
+How to create objects without the student's constructor, replace single student methods, also static ones, with test
+code, and check that a method was called or what a constructor passes to `super(...)`, so that a mistake in one student
+member fails only the tests of that member.
 
 ## Why tests cascade
 
 Two situations make failures cascade. In the first, the method under test calls another student method: if that method is wrong, the
 test fails too. In the second, the test needs an object of a student class only as a value, but
-`newObj()` runs the student's constructor. Three tools remove these dependencies. All three run **no
+`newObj()` runs the student's constructor. Four tools remove these dependencies. The first three run **no
 constructor** of the student class, so a missing or broken constructor cannot fail the test.
 
 | Call | Result |
@@ -16,6 +16,7 @@ constructor** of the student class, so a missing or broken constructor cannot fa
 | `newObjWithoutConstructor()` | an object of the class whose attributes keep their default values (`0`, `false`, `null`; field initialisers do not run either). Concrete classes, also `final` ones, keep their exact class. Abstract classes and interfaces get a generated subclass. |
 | `newObjOverriding(Map.of(method, args -> result, ...))` | an object of a generated subclass in which each given method returns the result of its function |
 | `mock()` | a `Mock`: overrides like `newObjOverriding`, plus a record of every call |
+| `mockStatic()` | a `StaticMock`: replaces and records the static methods of a class, no object involved |
 
 ## A method under test calls another student method
 
@@ -44,6 +45,29 @@ drummerWrapper.guitarist().setValue(drummer, guitarist.obj());
 assertThat(drummerWrapper.calculateLoudness().invokeOnSpecificObject(drummer, 5, 3)).isEqualTo(38);
 guitarist.assertCalled(guitaristWrapper.calculateLoudness(), 1,
         () -> "Drummer.calculateLoudness(5, 3) must use calculateLoudness of its guitarist.");
+```
+
+## A method under test calls a static method
+
+Example: `TextTools.normaliseAll(texts)` calls the static method `normalise(text)` of the same class. Replace
+`normalise`, so that only `normaliseAll` is tested:
+
+```java
+StaticMock<?> tools = toolsWrapper.mockStatic()
+        .override(toolsWrapper.normalise(), args -> "<" + args[0] + ">");
+
+assertThat(toolsWrapper.normaliseAll().invoke(List.of("a", "b"))).isEqualTo(List.of("<a>", "<b>"));
+tools.assertCalled(toolsWrapper.normalise(), 2);
+```
+
+Without an override the student's `normalise` runs, and the test only checks that it is called:
+
+```java
+StaticMock<?> tools = toolsWrapper.mockStatic();
+
+toolsWrapper.normaliseAll().invoke(List.of("a", "b"));
+tools.assertCalled(toolsWrapper.normalise(), 2,
+        () -> "normaliseAll must use normalise for every text.");
 ```
 
 ## An object is needed only as a value
@@ -127,7 +151,7 @@ for the call of `super(...)`: a constructor that calls a setter instead fails.
 | `othersReturnDefaults()` | Methods without an override return `0`, `false` or `null` instead of running the student's code (a full mock). `equals`, `hashCode` and `toString` without an override behave like those of `Object` (identity), so the object still works in lists, sets and messages. |
 | `obj()` | Returns the object. It is created on the first call and stays the same; overrides added later apply to it as well. |
 | `callCount(method)` | Returns the number of calls. |
-| `calls(method)` | Returns the arguments of the recorded calls, in call order: the first 1000 calls per method (`Mock.MAX_RECORDED_CALLS`). Arrays are copied when the call is recorded; other objects are the ones passed. |
+| `calls(method)` | Returns the arguments of the recorded calls, in call order: the first 1000 calls per method (`Mock.MAX_RECORDED_CALLS`). Arrays are copied when the call is recorded; other objects are the ones passed. The recorded calls of one method keep at most 10 million array elements; `calls` fails for a method with a call beyond that, while the calls are still counted. |
 | `assertCalled(method, times[, context])`, `assertNotCalled(method)` | Fails with the expected and actual number of calls and the recorded arguments, e.g. `Calls: (5), (7)`. |
 | `resetCalls()` | Forgets all recorded calls, e.g. after preparing the object. |
 
@@ -157,12 +181,47 @@ for the call of `super(...)`: a constructor that calls a setter instead fails.
   nobody can ask for them. A clone of a mock object (`super.clone()`) shares the mock: its calls are
   recorded there, and methods without an override run on the clone.
 
+## `StaticMock` in detail
+
+`mockStatic()` of a class wrapper starts a `StaticMock`. It offers the calls of `Mock` except `obj()`
+(`override`, `returning`, `othersReturnDefaults`, `callCount`, `calls`, `assertCalled`, `assertNotCalled`,
+`resetCalls`) with the same treatment of arguments, results and exceptions, and `close()`.
+
+* **Who is seen:** every call of a static method of the class, whoever makes it: other student classes, the class
+  itself (every step of a recursion counts), method references, lambdas, other threads and the test. `private`
+  methods, `final` classes, interfaces, enums and records work, too. All static methods are recorded, also those
+  without an override and the method under test, except the `values()` and `valueOf(String)` of an enum. A thread
+  that student code started in an earlier test and that still runs is seen, too.
+* **Calling the original:** while a function of the test runs, calls from its thread run the student's code and are
+  not recorded, so a function may call the method it replaces.
+* **`othersReturnDefaults()`** applies to static methods only, also to the method under test if it is in the class.
+* **A forgotten `static`:** if the student declared an expected static method as an instance method, it is replaced
+  and recorded for all objects of the class, so only the structural test fails.
+  `UnexpectedModifiers.IGNORE` makes such a method `MISSING`.
+* **Inherited methods:** a static mock covers the methods that the class itself declares. For an inherited static
+  method, call `mockStatic()` on the wrapper of the superclass.
+* **Initialisation:** a value that a static initialiser computes is always the student's own, e.g. in
+  `static final String TITLE = Text.normalise(" a ")`. A call that a static initialiser makes, also through other
+  methods, runs the student's code and is not counted by `calls`, `callCount` or `assertCalled`. The exception is a
+  class that is first used after 1000 calls of the same method, or whose initialiser computes in another thread or in a
+  recursion of about 500 levels: it can keep a replaced value for the rest of the test JVM. The mocked class is initialised before the mock starts; if it
+  cannot be initialised, the test fails with a readable message.
+* **End:** `close()` gives the class its own methods back; the recorded calls can still be checked. A class has one
+  static mock at a time, so another `mockStatic()` ends the first one. `@LevenshteinTest` ends all static mocks
+  after each test, after which only `close()` and `resetCalls()` can be used. So start a static mock in the
+  test or in `@BeforeEach`, not in `@BeforeAll`. In
+  [`caseGroupTestFactory`](writing-tests.md#partial-points-with-case-groups), start it in the body. In an own
+  `@TestFactory`, it stays until closed or until the last dynamic test has run. A class without `@LevenshteinTest` has
+  no reset: use try-with-resources.
+
+The test JVM needs the Byte Buddy agent for this, see [Agent for static mocks](ares-setup.md#agent-for-static-mocks).
+
 ## Limits
 
-These cannot be replaced, and the call fails readably instead:
+With `mock()`, these cannot be replaced, and the call fails readably instead:
 
 * `final` classes and methods, records, enums, sealed classes;
-* `static` and `private` methods;
+* `static` and `private` methods (a static or private static method can be replaced with `mockStatic()`);
 * constructors; to test a subclass independently of the superclass constructor, see
   [above](#a-subclass-constructor-calls-a-broken-superclass-constructor).
 
@@ -172,5 +231,13 @@ Two more limits concern code that bypasses the methods:
   `attribute.setValue(obj, value)`.
 * A generated subclass is a different class, so a student's `getClass()`-based `equals` returns `false`
   against a real object.
+
+`mockStatic()` has limits of its own:
+
+* Constructors, static initialisers and classes of the JDK cannot be replaced.
+* While a static mock runs, recursion in the class is limited to a few thousand levels, so do not combine it with a
+  test of deep recursion.
+* The first static mock of a test JVM takes about a quarter of a second, more without the preloaded agent. This
+  counts towards the `@StrictTimeout`.
 
 There are no argument matchers and no call-order checks. A function and `calls(method)` cover these.

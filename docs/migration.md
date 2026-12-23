@@ -14,7 +14,7 @@ If you start a new exam, you do not need this page: the other guides describe th
 ## Unreleased
 
 Changes since 2026.12.0. Existing tests need no change, except tests about copies of arrays (see the first entry).
-Most entries only change student-facing texts; the first five can change results, and so can the new settings for
+Most entries only change student-facing texts; the first seven can change results, and so can the new settings for
 getters and setters with another name and for attributes declared again, which are off by default.
 
 * **More types deviate instead of being missing** (#53, #56): one rule holds for attributes, return types and
@@ -74,6 +74,15 @@ getters and setters with another name and for attributes declared again, which a
   passed), because the student's code gets a copy of each sample. To require the same object, set
   `LevenshteinSettings.setGettersSettersRequireSameObject(true)`; an invalid text that the setter writes into the
   old object then counts as a change, too (before: the test passed).
+* **Own `@TestFactory` methods are reset like tests** (#59): `@LevenshteinTest` now also gives every class wrapper a
+  new default object and resets unexpectedly `static` attributes before a `@TestFactory` method without
+  `@BeforeEach` (before: the factory saw what the previous test left). Nothing is reset between its dynamic tests.
+* **Recorded arguments of mocks are limited** (#59): a mock keeps at most 10 million array elements per method;
+  `calls` fails for a method with a call beyond that (before: all arrays were copied).
+* **Static mocks** (#59): `ClassWrapper.mockStatic()` replaces and records the static methods of a class, see
+  [`StaticMock` in detail](independent-tests.md#staticmock-in-detail). To use it in an existing exam, add the agent
+  lines of [Agent for static mocks](ares-setup.md#agent-for-static-mocks) to the build file; exams without
+  `mockStatic()` need no change.
 * **Recursion, loops and streams** (#60): new checks `assertNoLoops()` and `assertNoStreams()` of class and method
   wrappers, `assertUsesStreams()` and `assertRecursive()` of method wrappers, see
   [Recursion, loops and streams](writing-tests.md#recursion-loops-and-streams). They can replace own checks of the
@@ -82,7 +91,6 @@ getters and setters with another name and for attributes declared again, which a
   constructor wrappers. They tell a wrong subclass constructor from a wrong superclass constructor, see
   [A subclass constructor calls a broken superclass constructor](independent-tests.md#a-subclass-constructor-calls-a-broken-superclass-constructor).
   Existing tests need no change.
-
 * **Readable texts for mocks and foreign methods**: "cannot be overridden (final)" is now "must not be declared
   final", an abstract method without override reads "Method m in class C is abstract (it has no
   implementation)", and a method of a class that the object or mock does not extend or implement reads "Class

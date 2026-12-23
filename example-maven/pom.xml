@@ -200,6 +200,20 @@
                             </artifactItems>
                         </configuration>
                     </execution>
+                    <!-- The agent for mockStatic(), in the version that Ares brings. -->
+                    <execution>
+                        <id>copy-byte-buddy-agent</id>
+                        <phase>process-test-classes</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <includeGroupIds>net.bytebuddy</includeGroupIds>
+                            <includeArtifactIds>byte-buddy-agent</includeArtifactIds>
+                            <stripVersion>true</stripVersion>
+                            <outputDirectory>${project.build.directory}/ares</outputDirectory>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
 
@@ -216,6 +230,7 @@
                     <argLine>
                         @{argLine}
                         "-javaagent:${project.build.directory}/ares/ares-agent.jar"
+                        "-javaagent:${project.build.directory}/ares/byte-buddy-agent.jar"
                         "-Xbootclasspath/a:${project.build.directory}/ares/aspectjrt.jar"
                         --add-exports java.base/java.lang=ALL-UNNAMED
                         --add-exports java.base/jdk.internal.misc=ALL-UNNAMED

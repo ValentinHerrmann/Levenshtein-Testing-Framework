@@ -4,14 +4,11 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.fail;
 
@@ -41,8 +38,9 @@ import static org.assertj.core.api.Assertions.fail;
  *       {@value #MAX_RECORDED_CALLS} calls per method are recorded (arrays as copies, other objects as references),
  *       see {@link #callCount(MethodWrapper)}, {@link #calls(MethodWrapper)} and
  *       {@link #assertCalled(MethodWrapper, int)}.</li>
- *   <li>Not possible: {@code final} classes and methods, records, enums, sealed classes, {@code static} and
- *       {@code private} methods, constructors, and attributes read directly by student code.</li>
+ *   <li>Not possible: {@code final} classes and methods, records, enums, sealed classes, {@code private} methods,
+ *       {@code static} methods (see {@link ClassWrapper#mockStatic()}), constructors, and attributes read directly
+ *       by student code.</li>
  * </ul>
  *
  * @param <T> the type of the class being mocked
@@ -55,36 +53,10 @@ public final class Mock<T> {
     private final ClassWrapper<T> classWrapper;
     private final Class<T> base;
     private final boolean recording;
-    private final Map<String, Replacement> overrides = new ConcurrentHashMap<>();
-    private final Map<String, Recorded> recorded = new ConcurrentHashMap<>();
+    private final MockState state = new MockState();
     private final InvocationHandler handler = this::handle;
     private volatile boolean othersReturnDefaults;
     private Object obj;
-
-    /** A method replaced by a function of the test. */
-    private record Replacement(MethodWrapper<?, ?> wrapper, Function<Object[], Object> function) {
-    }
-
-    /** The calls of one method: their number and the arguments of the first {@value #MAX_RECORDED_CALLS}. */
-    private static final class Recorded {
-        private long count;
-        private final List<Object[]> first = new ArrayList<>();
-
-        synchronized void add(Object[] args) {
-            count++;
-            if (first.size() < MAX_RECORDED_CALLS) {
-                first.add(Invocations.copyArrays(args));
-            }
-        }
-
-        synchronized long count() {
-            return count;
-        }
-
-        synchronized List<Object[]> first() {
-            return new ArrayList<>(first);
-        }
-    }
 
     Mock(ClassWrapper<T> classWrapper) {
         this(classWrapper, true);
@@ -128,7 +100,7 @@ public final class Mock<T> {
      */
     public Mock<T> override(MethodWrapper<?, ?> method, Function<Object[], Object> function) {
         Objects.requireNonNull(function, "function");
-        overrides.put(checkedKey(method), new Replacement(method, function));
+        state.override(checkedKey(method), method, function);
         return this;
     }
 
@@ -187,14 +159,14 @@ public final class Mock<T> {
      * @return the number of calls
      */
     public long callCount(MethodWrapper<?, ?> method) {
-        Recorded calls = recorded.get(checkedKey(method));
-        return calls == null ? 0 : calls.count();
+        return state.callCount(checkedKey(method));
     }
 
     /**
      * The recorded calls of a method on {@link #obj()}, in call order: the first {@value #MAX_RECORDED_CALLS}
      * calls, see {@link #callCount(MethodWrapper)} for the number of all calls. Arrays were copied when the call
-     * was recorded; other objects are the ones passed.
+     * was recorded; other objects are the ones passed. The recorded calls of one method keep at most 10 million
+     * array elements; this method fails if a call was not kept for that reason.
      *
      * @param method a method of the mocked class or of one of its superclasses or interfaces
      * @return the arguments of each call, converted to the parameter types the wrapper expects where they fit
@@ -202,16 +174,7 @@ public final class Mock<T> {
      *         is returned as passed)
      */
     public List<Object[]> calls(MethodWrapper<?, ?> method) {
-        Recorded calls = recorded.get(checkedKey(method));
-        if (calls == null) {
-            return new ArrayList<>();
-        }
-        Class<?>[] expected = method.getParamTypes();
-        List<Object[]> result = new ArrayList<>();
-        for (Object[] args : calls.first()) {
-            result.add(convertArguments(args, expected, true));
-        }
-        return result;
+        return state.calls(checkedKey(method), method);
     }
 
     /**
@@ -234,22 +197,7 @@ public final class Mock<T> {
      * @param context supplies the text shown in front of the failure message (may be {@code null})
      */
     public void assertCalled(MethodWrapper<?, ?> method, int times, Supplier<String> context) {
-        long count = callCount(method);
-        if (count == times) {
-            return;
-        }
-        String message = Messages.MOCK_CALL_COUNT.format(method.actualToString(),
-                method.getParentClassWrapper().getExpectedName(), times, count);
-        if (count > 0) {
-            String list = calls(method).stream()
-                    .limit(Invocations.MAX_ELEMENTS)
-                    .map(args -> "(" + Invocations.describeArguments(args) + ")")
-                    .collect(Collectors.joining(", "));
-            long shown = Math.min(count, Invocations.MAX_ELEMENTS);
-            String more = count > shown ? ", … (+" + (count - shown) + ")" : "";
-            message += "\n" + Messages.MOCK_RECORDED_CALLS.format(list + more);
-        }
-        fail(Invocations.withContext(context, message));
+        state.assertCalled(checkedKey(method), method, times, context);
     }
 
     /**
@@ -265,7 +213,7 @@ public final class Mock<T> {
      * Forgets all recorded calls, e.g. after preparing the object.
      */
     public void resetCalls() {
-        recorded.clear();
+        state.resetCalls();
     }
 
     /**
@@ -310,11 +258,11 @@ public final class Mock<T> {
         Object[] actualArgs = args == null ? new Object[0] : args;
         MockClasses.MethodInfo info = classWrapper.mockSubclass().info(method);
         if (recording) {
-            recorded.computeIfAbsent(info.key(), k -> new Recorded()).add(actualArgs);
+            state.record(info.key(), actualArgs);
         }
-        Replacement replacement = overrides.get(info.key());
+        MockState.Replacement replacement = state.override(info.key());
         if (replacement != null) {
-            return apply(replacement, method, actualArgs);
+            return replacement.apply(method.getReturnType(), actualArgs);
         }
         if (othersReturnDefaults) {
             return switch (info.objectMethod()) {
@@ -329,42 +277,5 @@ public final class Mock<T> {
         }
         // the student's implementation, like super.method(...), on the object actually called
         return info.superCall().bindTo(self).invokeWithArguments(actualArgs);
-    }
-
-    private Object apply(Replacement replacement, Method method, Object[] args) throws Throwable {
-        Object[] converted = convertArguments(args, replacement.wrapper().getParamTypes(), false);
-        Object result = Invocations.withArraysCopiedBack(args, converted, () -> replacement.function().apply(converted));
-        Class<?> returnType = method.getReturnType();
-        if (returnType == void.class) {
-            return null;
-        }
-        if (result == null && returnType.isPrimitive()) {
-            throw new IllegalStateException("The override of " + replacement.wrapper().actualToString()
-                    + " returned null, but the method returns " + returnType.getSimpleName() + ".");
-        }
-        Class<?> expected = replacement.wrapper().getExpectedReturnType(); // not null: the method was found
-        return Utils.safeCast(result, Utils.valueType(expected, returnType), true);
-    }
-
-    /**
-     * @param lenient whether a value that does not fit its expected type is kept as passed (for reports) instead
-     *                of failing (for overrides, which rely on the expected types)
-     */
-    private static Object[] convertArguments(Object[] args, Class<?>[] expectedTypes, boolean lenient) {
-        Object[] converted = args.clone();
-        if (expectedTypes.length != converted.length) {
-            return converted;
-        }
-        for (int i = 0; i < converted.length; i++) {
-            Object value = converted[i];
-            if (value == null) {
-                continue;
-            }
-            if (lenient && Utils.convertValue(value, expectedTypes[i]) == null) {
-                continue;
-            }
-            converted[i] = Utils.safeCast(value, expectedTypes[i], true);
-        }
-        return converted;
     }
 }

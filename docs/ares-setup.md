@@ -96,6 +96,51 @@ Ares agent where the test JVM can find it, and start the tests with `-javaagent`
   "[transform an Ares 1 protected project into an Ares 2 protected project](https://ls1intum.github.io/Ares2/instructor/transform-ares-1-into-ares-2/)"
   (Postcompile, Maven).
 
+Both templates also copy `byte-buddy-agent.jar` and load it with a second `-javaagent` option.
+
+### Agent for static mocks
+
+Only [`mockStatic()`](independent-tests.md#staticmock-in-detail) needs the Byte Buddy agent. The jar comes with
+Ares, so it is on the test classpath already; copy it in the version that Ares brings.
+
+Gradle, in the task that copies the Ares jars and in the `test` task:
+
+```groovy
+tasks.register('copyAresRuntimeJars', Copy) {
+    // ... the copies of the Ares agent and aspectjrt
+    from(configurations.testRuntimeClasspath.filter { it.name.startsWith('byte-buddy-agent') }) { rename { 'byte-buddy-agent.jar' } }
+    into layout.buildDirectory.dir('ares')
+}
+// jvmArgs of the test task:
+"-javaagent:${ares}/byte-buddy-agent.jar".toString(),
+```
+
+Maven, as an execution of `maven-dependency-plugin` and in the `argLine` of Surefire:
+
+```xml
+<execution>
+    <id>copy-byte-buddy-agent</id>
+    <phase>process-test-classes</phase>
+    <goals>
+        <goal>copy-dependencies</goal>
+    </goals>
+    <configuration>
+        <includeGroupIds>net.bytebuddy</includeGroupIds>
+        <includeArtifactIds>byte-buddy-agent</includeArtifactIds>
+        <stripVersion>true</stripVersion>
+        <outputDirectory>${project.build.directory}/ares</outputDirectory>
+    </configuration>
+</execution>
+```
+
+```xml
+"-javaagent:${project.build.directory}/ares/byte-buddy-agent.jar"
+```
+
+Without the option, the first `mockStatic()` makes the JVM attach the agent itself and print a warning. A future
+Java release will forbid this by default. If the agent cannot be attached, `mockStatic()` fails with a message that
+names this option.
+
 ## 3. Reserved-package guard (mandatory)
 
 Student classes in the build output come *before* every dependency
