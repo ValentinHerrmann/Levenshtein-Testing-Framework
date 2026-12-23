@@ -83,6 +83,7 @@ public final class LevenshteinSettings {
     private static volatile int methodNameDeviationThreshold = DEFAULT_THRESHOLD;
     private static volatile int attributeNameDeviationThreshold = DEFAULT_THRESHOLD;
     private static volatile boolean gettersSettersRequireSameObject = false;
+    private static volatile boolean gettersSettersAcceptOtherNames = false;
     private static volatile UnexpectedModifiers unexpectedModifiers = UnexpectedModifiers.DEVIATE;
     private static volatile boolean newDefaultObjectPerTest = true;
 
@@ -159,6 +160,30 @@ public final class LevenshteinSettings {
      */
     public static void setGettersSettersRequireSameObject(boolean requireSameObject) {
         gettersSettersRequireSameObject = requireSameObject;
+    }
+
+    /**
+     * @return whether a getter or setter may be found under another common name (default {@code false})
+     * @see #setGettersSettersAcceptOtherNames(boolean)
+     */
+    public static boolean isGettersSettersAcceptOtherNames() {
+        return gettersSettersAcceptOtherNames;
+    }
+
+    /**
+     * Chooses whether an expected getter or setter that is not found by its name may be found under another common
+     * name for the same attribute. For {@code getPrice()} these are {@code price()} and {@code isPrice()}, for
+     * {@code isOpen()} {@code open()} and {@code getOpen()}, for {@code setPrice(double)} {@code price(double)};
+     * upper and lower case do not matter. The types must be exactly the expected ones, the method must not belong to
+     * another method wrapper of the class, and there must be exactly one such method. The method is then a
+     * deviation: its structural test fails, behaviour tests use it.
+     * {@code false} (default): such a method is missing.
+     * Set it before the wrappers are checked, e.g. in a static initializer or {@code @BeforeAll}.
+     *
+     * @param acceptOtherNames whether other common names are accepted
+     */
+    public static void setGettersSettersAcceptOtherNames(boolean acceptOtherNames) {
+        gettersSettersAcceptOtherNames = acceptOtherNames;
     }
 
     /**
@@ -262,8 +287,8 @@ public final class LevenshteinSettings {
 
     /**
      * Restores all defaults (German messages, 20 % for every threshold, getter/setter values compared by content,
-     * unexpected modifiers deviate, a new default instance per test, {@value #DEFAULT_DECIMALS} decimals, no
-     * modifier hints).
+     * getters and setters only by their name, unexpected modifiers deviate, a new default instance per test,
+     * {@value #DEFAULT_DECIMALS} decimals, no modifier hints).
      */
     public static void reset() {
         language = Language.DEUTSCH;
@@ -271,6 +296,7 @@ public final class LevenshteinSettings {
         methodNameDeviationThreshold = DEFAULT_THRESHOLD;
         attributeNameDeviationThreshold = DEFAULT_THRESHOLD;
         gettersSettersRequireSameObject = false;
+        gettersSettersAcceptOtherNames = false;
         unexpectedModifiers = UnexpectedModifiers.DEVIATE;
         newDefaultObjectPerTest = true;
         decimals = DEFAULT_DECIMALS;

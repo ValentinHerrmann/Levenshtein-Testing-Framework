@@ -77,6 +77,15 @@ class SettingsAndMessagesTest {
     }
 
     @Test
+    void otherAccessorNamesAreOffByDefault() {
+        assertThat(LevenshteinSettings.isGettersSettersAcceptOtherNames()).isFalse();
+        LevenshteinSettings.setGettersSettersAcceptOtherNames(true);
+        assertThat(LevenshteinSettings.isGettersSettersAcceptOtherNames()).isTrue();
+        LevenshteinSettings.reset();
+        assertThat(LevenshteinSettings.isGettersSettersAcceptOtherNames()).isFalse();
+    }
+
+    @Test
     void messagesFollowTheLanguage() {
         assertThat(Messages.GETTERS_SETTERS_PASSED.get()).isEqualTo("bestanden");
         assertThat(Messages.GETTERS_SETTERS_PASSED).hasToString("bestanden");

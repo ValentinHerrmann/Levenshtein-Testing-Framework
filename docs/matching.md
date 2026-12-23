@@ -9,6 +9,8 @@ How a wrapper finds the student's element and grades it as `EXACT`, `DEVIATES` o
 * `int`/`Integer`, two numeric types (`int`/`long`/`double`, ...), arrays of a primitive type and its wrapper
   (`int[]`/`Integer[]`) and a more general type (`Object` for `String`) **deviate**; other types do not match.
 * Methods are found by name **and** parameters; return type and modifiers are only graded afterwards.
+* Optionally, a getter or setter is also found under
+  [another common name](#getters-and-setters-with-another-name), e.g. `isPrice()` for `getPrice()`.
 * Every missing or unexpected modifier **deviates**; a `?` suffix makes a modifier optional.
 * Every part is `EXACT`, `DEVIATES` or `MISSING`; the **worst** part is the verdict.
 * `DEVIATES` fails the structural test, but behavioural tests still run on the student's element.
@@ -23,7 +25,7 @@ verdict of the wrapper is the **worst** part (`MISSING` beats `DEVIATES` beats `
 | State | Meaning | Examples |
 |---|---|---|
 | `EXACT` | Matches the specification | `price` / `price` |
-| `DEVIATES` | Found with small differences; the structural test fails, behavioural tests use the actual element | `calculateCost` / `calculateCots`, `int` / `Integer`, `protected` instead of `public`, inherited indirectly, additional interface, any missing or unexpected modifier |
+| `DEVIATES` | Found with small differences; the structural test fails, behavioural tests use the actual element | `calculateCost` / `calculateCots`, `int` / `Integer`, `protected` instead of `public`, inherited indirectly, additional interface, any missing or unexpected modifier, `getPrice` / `isPrice` (only with [other names](#getters-and-setters-with-another-name)) |
 | `MISSING` | Not found or not usable as specified; the structural test and every behavioural test that needs it fail | name too different, `String` vs. `int` |
 
 (`UNCHECKED` is an internal "not looked up yet" state. It never wins an aggregation and is never shown.)
@@ -289,7 +291,9 @@ A method is identified by its **name and its parameter types together**. This is
 flowchart TD
     B{"Exact name and<br/>parameters exist?"} -- yes --> X[/"name EXACT<br/>parameters EXACT"/]
     B -- no --> D{"Candidate found?<br/>(rules below)"}
-    D -- no --> M[/"MISSING"/]
+    D -- no --> A{"Getter or setter under<br/>another common name?"}
+    A -- yes --> F
+    A -- no --> M[/"MISSING"/]
     D -- yes --> F[/"closest candidate<br/>DEVIATES"/]
     X --> G["Grade return type and modifiers<br/>Verdict = worst part"]
     F --> G
@@ -321,6 +325,39 @@ A candidate with an array of the other element type or a more general parameter 
 one: for an expected `transfer(Forward)`, the misspelt `transfr(Forward)` wins over `transfer(Object)`. Among such
 candidates the same order applies; an array of the other element type is closer than a more general type, and the
 least general type is the closest (`Player` before `Object` for `Forward`, if `Forward extends Player`).
+
+### Getters and setters with another name
+
+This is **off by default**. With
+`LevenshteinSettings.setGettersSettersAcceptOtherNames(true)`, an expected getter or setter for which there is no
+[candidate](#how-the-candidate-is-chosen) by name may be found under another common name of the same attribute.
+It is one setting for all method wrappers.
+
+| Expected | Also found as |
+|---|---|
+| `double getPrice()` | `price()`, `isPrice()` |
+| `boolean isOpen()` | `open()`, `getOpen()` |
+| `void setPrice(double)` | `price(double)` |
+
+The method is only taken if all of these hold:
+
+* The expected method is a getter (`get...` or `is...`, no parameters, a result) or a setter (`set...`, one
+  parameter, `void`), and the rest of its name does not start with a lower-case letter (`issue()`, `settle(int)`
+  and `getaway()` are neither).
+* The student's method has one of the names above, or the expected name in another case (`setx(int)` for
+  `setX(int)`); upper and lower case do not matter.
+* Its parameter and return types are **exactly** the expected ones. Another name together with another type stays
+  `MISSING`.
+* It is declared in the class, and no other `MethodWrapper` of the class accepts it (by name and parameters) or
+  expects exactly its name.
+* Exactly one method qualifies: with both `isPrice()` and `price()`, `getPrice()` stays `MISSING`.
+
+The method is then used like a misspelt one: its name `DEVIATES`, the structural test fails and reports it, and
+behavioural tests (`invoke`, `testGettersSetters`, mocks) run on it. A method that is found by its name, also
+with a typo, always comes first.
+
+If the exercise expects an action with the signature of a getter or setter (e.g. `boolean open()` next to
+`isOpen()`), declare a wrapper for it as well: a method that another wrapper expects is not used.
 
 ### Overloads
 
@@ -487,7 +524,8 @@ If a wrapper reports `MISSING` although the student "obviously" has the element:
 
 1. **Name.** Compute `distance * 100 / maxLength` and compare it with the threshold. Remember that a swap of
    two letters is two edits. For attributes and methods the report shows this percentage in its
-   [`Closest:` line](#the-closest-name-of-a-missing-element).
+   [`Closest:` line](#the-closest-name-of-a-missing-element). A getter or setter under another common name is only
+   found [if the setting allows it](#getters-and-setters-with-another-name).
 2. **Parameters (methods and constructors).** Same number of parameters? Same order? A `String` where you
    expect an `int` makes it a different method; `long` or `Object` for `int` and `Integer[]` for `int[]` only
    deviate. A more specific type (`Forward` for `Player`) does not match.
