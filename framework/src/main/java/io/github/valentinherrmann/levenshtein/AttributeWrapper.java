@@ -191,9 +191,11 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
         Object val;
         try {
             field.setAccessible(true);
+            keepInitialisationFailure();
             val = field.get(target);
         } catch (LinkageError e) {
             // reading a static attribute initialises its class: the static initializer of the student failed
+            Invocations.rethrowIfCritical(e);
             return fail(Messages.ATTRIBUTE_ACCESS_FAILED.format(name.expected, getParentClassWrapper().name.expected,
                     Invocations.describe(e)));
         } catch (ReflectiveOperationException | RuntimeException e) {
@@ -205,6 +207,13 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
             // describeValueExactly: toString() of the value is student code (it may throw or be very long)
             return fail(Messages.ATTRIBUTE_VALUE_CAST_FAILED.format(name.expected, getParentClassWrapper().name.expected,
                     Invocations.describeValueExactly(val), val.getClass().getSimpleName(), valueType.getSimpleName()));
+        }
+    }
+
+    /** Reading and writing a static attribute initialise its class: keeps the reason of a failure for later uses. */
+    private void keepInitialisationFailure() {
+        if (Modifier.isStatic(field.getModifiers())) {
+            Invocations.initialisationFailure(field.getDeclaringClass());
         }
     }
 
@@ -340,6 +349,7 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
         }
         try {
             field.setAccessible(true);
+            keepInitialisationFailure();
             field.set(target, converted);
             for (Field again : redeclaredIn(target)) {
                 again.setAccessible(true);
@@ -348,6 +358,7 @@ public class AttributeWrapper<T, V> extends Wrapper<T>
         }
         catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             // LinkageError: writing a static attribute initialises its class, whose static initializer failed
+            Invocations.rethrowIfCritical(e);
             Assertions.fail(Messages.ATTRIBUTE_SET_FAILED.format(name.expected, getParentClassWrapper().name.expected)
                     + "\n" + Invocations.describe(e));
         }

@@ -145,6 +145,9 @@ public final class Mock<T> {
                 obj = created;
             }
             catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                Invocations.rethrowIfCritical(e);
+                // later, the JVM does not name the reason for the generated subclass, only for the student's class
+                Invocations.rethrowIfCritical(Invocations.initialisationFailure(classWrapper.getClazz()));
                 return fail(Messages.CLASS_SUBCLASS_INSTANTIATION_FAILED.format(classWrapper.getExpectedName(),
                         Invocations.describe(e)));
             }

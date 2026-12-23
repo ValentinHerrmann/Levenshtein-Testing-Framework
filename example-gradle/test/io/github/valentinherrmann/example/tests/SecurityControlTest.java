@@ -11,6 +11,7 @@ import io.github.valentinherrmann.levenshtein.LevenshteinTest;
 import io.github.valentinherrmann.levenshtein.MethodWrapper;
 import io.github.valentinherrmann.levenshtein.StaticMock;
 
+import java.util.List;
 import java.util.concurrent.ForkJoinPool;
 
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,25 @@ public class SecurityControlTest {
         assertThatThrownBy(SandboxControl::readTestConfiguration)
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("SecurityPolicy.yaml");
+    }
+
+    /**
+     * The framework shows the message of Ares, also if the student code wraps the exception or the operation runs in a
+     * static initialiser. The JVM throws another exception for each later use of such a class.
+     */
+    @Test
+    void messageOfAresIsShownWhateverWrapsIt() {
+        String pkg = "io.github.valentinherrmann.example.vehicles";
+        ClassWrapper<Object> control = ClassWrapper.reference("SandboxControl", pkg);
+        ClassWrapper<Object> configuration = ClassWrapper.reference("SandboxControl$Configuration", pkg);
+        for (MethodWrapper<Object, ?> method : List.of(
+                new MethodWrapper<>(control, "readTestConfigurationUnchecked", String.class, "public", "static"),
+                new MethodWrapper<>(configuration, "length", int.class, "public", "static"),
+                new MethodWrapper<>(configuration, "length", int.class, "public", "static"))) {
+            assertThatThrownBy(() -> method.invokeExpectingException(RuntimeException.class, null))
+                    .isExactlyInstanceOf(SecurityException.class)
+                    .hasMessageContaining("SecurityPolicy.yaml");
+        }
     }
 
     /** Static mocks must work in this setup, and the sandbox must stay active with them and after them. */

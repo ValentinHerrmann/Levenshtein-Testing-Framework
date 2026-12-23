@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
+import org.assertj.core.api.ThrowableAssert;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DynamicTest;
@@ -233,6 +234,34 @@ class RobustnessTest {
             // another wrapper than ExecutionException and CompletionException is not looked into
             assertThatThrownBy(() -> pooled("rethrow").invokeExpectingException(IllegalStateException.class, pool,
                     new RuntimeException(boom))).isExactlyInstanceOf(AssertionError.class);
+        }
+
+        @Test
+        void blockedOperationIsNoExpectedExceptionWhateverWrapsIt() {
+            SecurityException blocked = RobustnessFixtures.blocked();
+            RuntimeException wrapped = new RuntimeException(new ExecutionException(blocked));
+            for (Class<? extends Throwable> expected : List.of(RuntimeException.class, Throwable.class,
+                    ExecutionException.class, SecurityException.class)) {
+                assertThatThrownBy(() -> pooled("rethrow").invokeExpectingException(expected, pool, wrapped))
+                        .as(expected.getSimpleName()).isSameAs(blocked);
+            }
+            assertThatThrownBy(() -> pooled("rethrow").invokeOnSpecificObject(pool, wrapped)).isSameAs(blocked);
+            ConstructorWrapper<Object> ctor = new ConstructorWrapper<>(pooled, new Class<?>[]{Throwable.class}, "public");
+            assertThatThrownBy(() -> ctor.invoke(wrapped)).isSameAs(blocked);
+            assertThatThrownBy(() -> ctor.invokeExpectingException(Exception.class, wrapped)).isSameAs(blocked);
+        }
+
+        @Test
+        void ownSecurityExceptionAsCauseOfAnExpectedExceptionIsAccepted() {
+            RobustnessFixtures.ImportFailed own =
+                    new RobustnessFixtures.ImportFailed(new SecurityException("wrong password"));
+            for (Class<? extends Throwable> expected : List.of(RobustnessFixtures.ImportFailed.class,
+                    RuntimeException.class, Throwable.class)) {
+                assertThat((Throwable) pooled("rethrow").invokeExpectingException(expected, pool, own)).isSameAs(own);
+            }
+            assertThatThrownBy(() -> pooled("rethrow").invokeOnSpecificObject(pool, own))
+                    .isExactlyInstanceOf(AssertionError.class)
+                    .hasMessageEndingWith("Actual:   ImportFailed: import failed");
         }
 
         @Test
@@ -613,6 +642,105 @@ class RobustnessTest {
                     .isExactlyInstanceOf(AssertionError.class)
                     .hasMessage("Could not set value of attribute 'value' in RobustnessFixtures$BrokenWrite.\n"
                             + "ExceptionInInitializerError: IllegalStateException: broken static");
+        }
+
+        private void assertBlocked(ThrowableAssert.ThrowingCallable use) {
+            for (int i = 1; i <= 2; i++) { // the JVM reports the exception only for the first use of the class
+                assertThatThrownBy(use).as("use " + i).isExactlyInstanceOf(SecurityException.class)
+                        .hasMessage("blocked by Ares\n(second line)");
+            }
+        }
+
+        @Test
+        void blockedOperationInAStaticInitializerIsShownForEveryUseOfTheClass() {
+            W<Object> init = new W<>("BlockedInit", "public static");
+            assertBlocked(() -> new ConstructorWrapper<>(init, new Class<?>[0], "public").invoke());
+            assertBlocked(() -> init.getObj(true));
+            assertBlocked(() -> new AttributeWrapper<>(init, "value", int.class, "public", "static").getValue());
+            assertBlocked(() -> new ConstructorWrapper<>(init, new Class<?>[0], "public")
+                    .invokeExpectingException(Throwable.class));
+
+            MethodWrapper<Object, Integer> twice = new MethodWrapper<>(new W<>("BlockedInitOfAMethod", "public static"),
+                    "twice", int.class, new Class<?>[]{int.class}, "public", "static");
+            assertBlocked(() -> twice.invokeOnSpecificObject(null, 1));
+            assertBlocked(() -> twice.invokeExpectingException(Throwable.class, null, 1));
+
+            W<Object> sub = new W<>("ExtendsBlockedInit", "public static");
+            assertBlocked(() -> sub.getObj(true));
+            assertBlocked(() -> new MethodWrapper<>(sub, "twice", int.class, new Class<?>[]{int.class}, "public", "static")
+                    .invokeExpectingException(Throwable.class, null, 1));
+
+            W<Object> wrapped = new W<>("BlockedInitWrapped", "public static");
+            assertBlocked(() -> new MethodWrapper<>(wrapped, "twice", int.class, new Class<?>[]{int.class}, "public", "static")
+                    .invokeOnSpecificObject(null, 1));
+            assertBlocked(() -> wrapped.getObj(true));
+            assertBlocked(() -> new MethodWrapper<>(new W<>("UsesBlockedInitWrapped", "public static"), "use", int.class,
+                    "public").invokeExpectingException(Throwable.class, null));
+
+            W<Object> written = new W<>("BlockedInitWritten", "public static");
+            assertBlocked(() -> new AttributeWrapper<>(written, "value", int.class, "public", "static").setValue(1));
+
+            W<Object> noDefault = new W<>("BlockedInitWithoutConstructor", "public static");
+            assertBlocked(noDefault::newObjWithoutConstructor);
+            assertBlocked(() -> ClassWrapper.outerInstance(RobustnessFixtures.BlockedInitWithoutConstructor.class));
+
+            W<Object> mocked = new W<>("BlockedInitAbstract", "public static abstract");
+            assertBlocked(() -> mocked.mock().obj());
+
+            MethodWrapper<Object, Integer> use =
+                    new MethodWrapper<>(new W<>("UsesBlockedInit", "public static"), "use", int.class, "public");
+            assertBlocked(() -> use.invoke());
+            assertBlocked(() -> use.invokeExpectingException(Throwable.class, null));
+        }
+
+        @Test
+        void wrappedBlockedOperationIsShownForLaterUsesIfAnAttributeIsUsedFirst() {
+            W<Object> read = new W<>("BlockedInitWrappedRead", "public static");
+            AttributeWrapper<Object, Integer> value = new AttributeWrapper<>(read, "value", int.class, "public", "static");
+            assertBlocked(value::getValue);
+            assertBlocked(() -> read.getObj(true));
+            W<Object> written = new W<>("BlockedInitWrappedWritten", "public static");
+            assertBlocked(() -> new AttributeWrapper<>(written, "value", int.class, "public", "static").setValue(1));
+            // recording the initial value of an unexpectedly static attribute is the first use of the class
+            W<Object> reset = new W<>("BlockedInitWrappedReset", "public static");
+            StaticStateReset.snapshot(reset.getClazz().getFields()[0]);
+            assertBlocked(() -> reset.getObj(true));
+        }
+
+        @Test
+        void staticInitializerWithAnOwnSecurityExceptionIsReportedAsBefore() {
+            W<Object> own = new W<>("OwnSecurityExceptionInInit", "public static");
+            AttributeWrapper<Object, Integer> value = new AttributeWrapper<>(own, "value", int.class, "public", "static");
+            for (int i = 1; i <= 2; i++) {
+                assertThatThrownBy(value::getValue).as("use " + i).isExactlyInstanceOf(AssertionError.class)
+                        .hasMessageEndingWith("Cause: ExceptionInInitializerError: SecurityException: own");
+            }
+        }
+
+        @Test
+        void failedInitialisationOfTheClassOfAConstructorNamesTheReason() {
+            ConstructorWrapper<Object> ctor = new ConstructorWrapper<>(
+                    new W<>("OwnSecurityExceptionInInitCreated", "public static"), new Class<?>[0], "public");
+            for (int i = 1; i <= 2; i++) {
+                for (ThrowableAssert.ThrowingCallable call : List.<ThrowableAssert.ThrowingCallable>of(ctor::invoke,
+                        () -> ctor.invokeExpectingException(Throwable.class))) { // no expected exception
+                    assertThatThrownBy(call).as("use " + i).isExactlyInstanceOf(AssertionError.class)
+                            .hasMessage("Class OwnSecurityExceptionInInitCreated cannot be used because the initialisation"
+                                    + " of its static attributes fails. Error: ExceptionInInitializerError:"
+                                    + " SecurityException: own");
+                }
+            }
+        }
+
+        @Test
+        void errorOfAStaticInitializerIsReportedForEveryUseOfTheConstructor() {
+            ConstructorWrapper<Object> ctor = new ConstructorWrapper<>(
+                    new W<>("OverflowingInitCreated", "public static"), new Class<?>[0], "public");
+            for (int i = 1; i <= 2; i++) {
+                assertThatThrownBy(ctor::invoke).as("use " + i).isExactlyInstanceOf(AssertionError.class)
+                        .hasMessageContaining("Actual:      StackOverflowError\nHint: ");
+                assertThat(ctor.invokeExpectingException(StackOverflowError.class)).isNotNull();
+            }
         }
     }
 }

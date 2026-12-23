@@ -50,6 +50,12 @@ The static analysis found a forbidden call somewhere in the student code (see th
 the exercise legitimately needs the operation, grant exactly that in the policy, see
 [Permissions for files and threads](ares-setup.md#5-permissions-for-files-and-threads).
 
+### The test reports a `SecurityException`, but the student's code throws another exception
+
+Ares blocked an operation, and the student's code used Ares' exception as the cause of its own one. The test shows the
+message of Ares, because it names the actual reason, see
+[Blocked operations](writing-tests.md#blocked-operations).
+
 ### The test JVM crashed with exit code 124
 
 A test timed out in student code. Ares halts the JVM in that case, see

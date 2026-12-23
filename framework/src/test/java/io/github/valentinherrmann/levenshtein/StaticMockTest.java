@@ -469,9 +469,8 @@ class StaticMockTest {
 
         // at its first use, as without a mock: the initialiser runs the student's code
         assertThatThrownBy(() -> one.invoke()).isInstanceOf(AssertionError.class)
-                .hasMessage("Could not invoke the method 'one' in the class BrokenElsewhere because the static"
-                        + " initialisation provoked by this method failed. Make sure to check the initialisation"
-                        + " triggered by this method.");
+                .hasMessage("Class BrokenElsewhere cannot be used because the initialisation of its static attributes"
+                        + " fails. Error: ExceptionInInitializerError: NumberFormatException: For input string: \"y\"");
     }
 
     @Test

@@ -254,6 +254,9 @@ public class StaticStateReset implements InvocationInterceptor, AfterEachCallbac
         }
         Object value;
         try {
+            if (Invocations.initialisationFailure(field.getDeclaringClass()) != null) {
+                return; // there is no initial value; the reason is kept for the behaviour tests that use the class
+            }
             field.setAccessible(true);
             value = deepCopy(field.get(null));
         }
