@@ -73,6 +73,10 @@ Most entries only change student-facing texts; the first five can change results
   passed), because the student's code gets a copy of each sample. To require the same object, set
   `LevenshteinSettings.setGettersSettersRequireSameObject(true)`; an invalid text that the setter writes into the
   old object then counts as a change, too (before: the test passed).
+* **Recursion, loops and streams** (#60): new checks `assertNoLoops()` and `assertNoStreams()` of class and method
+  wrappers, `assertUsesStreams()` and `assertRecursive()` of method wrappers, see
+  [Recursion, loops and streams](writing-tests.md#recursion-loops-and-streams). They can replace own checks of the
+  source or bytecode.
 
 * **Readable texts for mocks and foreign methods**: "cannot be overridden (final)" is now "must not be declared
   final", an abstract method without override reads "Method m in class C is abstract (it has no

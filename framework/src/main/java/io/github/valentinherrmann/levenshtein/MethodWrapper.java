@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -562,6 +563,63 @@ public class MethodWrapper<T, R> extends Wrapper<T>
             failure.thrownInsteadOf(expected, t);
         }
         throw failure.error();
+    }
+
+    /**
+     * Checks that the method and all student methods it calls contain no loop ({@code for}, {@code while},
+     * {@code do-while}). Calls are followed through helpers, overriding methods, constructors, lambdas and method
+     * references, also into other student classes (including classes you provide in the student sources). The
+     * student's code does not run, so an endless loop fails readably. A failure names method and line of each loop.
+     * The check looks only at how the code is written: always combine it with a behaviour test.
+     *
+     * @see ClassWrapper#assertNoLoops()
+     */
+    public void assertNoLoops() {
+        checkCode(Messages.CODE_NO_LOOPS, false, CodeCheck::assertNoLoops);
+    }
+
+    /**
+     * Like {@link #assertNoLoops()} for streams, see {@link ClassWrapper#assertNoStreams()}.
+     */
+    public void assertNoStreams() {
+        checkCode(Messages.CODE_NO_STREAMS, false, CodeCheck::assertNoStreams);
+    }
+
+    /**
+     * Checks that the method or a student method it calls uses a stream, see {@link ClassWrapper#assertNoStreams()}
+     * for what counts. The student's code does not run and the check looks only at how the code is written: always
+     * combine it with a behaviour test.
+     */
+    public void assertUsesStreams() {
+        checkCode(Messages.CODE_USES_STREAMS, true, CodeCheck::assertUsesStreams);
+    }
+
+    /**
+     * Checks that the method is solved recursively: it, or a student method it calls, calls itself directly or
+     * through other methods, e.g. a private helper with more parameters or the next element of a list. The student's
+     * code does not run and the check looks only at how the code is written: always combine it with a behaviour test.
+     */
+    public void assertRecursive() {
+        checkCode(Messages.CODE_RECURSIVE, true, CodeCheck::assertRecursive);
+    }
+
+    /**
+     * Fails with the usual message if the method is missing, and with a block if it has no code to check.
+     *
+     * @param expected the text of the Expected line for a method without code
+     * @param required whether the check requires something, see {@link CodeCheck#ofMethod(Method, boolean)}
+     * @param check the check to run
+     */
+    private void checkCode(Messages expected, boolean required, BiConsumer<CodeCheck, Failure> check) {
+        verifyExistence(true);
+        Failure failure = Failure.of(this);
+        if ((method.getModifiers() & (Modifier.ABSTRACT | Modifier.NATIVE)) != 0) {
+            throw failure.expectedText(expected.get())
+                    .actualText(Messages.MOCK_ABSTRACT_NOT_OVERRIDDEN.format(method.getName(),
+                            getParentClassWrapper().getActualName()))
+                    .error();
+        }
+        check.accept(CodeCheck.ofMethod(method, required), failure);
     }
 
     /**

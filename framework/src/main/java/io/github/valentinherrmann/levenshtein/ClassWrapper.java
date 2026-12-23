@@ -1053,4 +1053,30 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
             return null;
         }
     }
+
+    /**
+     * Checks that the class contains no loop ({@code for}, {@code while}, {@code do-while}), also not in its nested
+     * classes, constructors, initializers and lambdas. Other student classes that it calls are not checked.
+     * The student's code does not run, so an endless loop fails readably. A failure names method and line of each loop.
+     *
+     * <p>{@code forEach} and {@code replaceAll} of a collection are no loops. A loop whose body always ends in the
+     * first round is not found. The check looks only at how the code is written: always combine it with a behaviour
+     * test.</p>
+     */
+    public void assertNoLoops() {
+        verifyExistence(true);
+        CodeCheck.ofClass(getClazz()).assertNoLoops(Failure.ofClass(getActualName()));
+    }
+
+    /**
+     * Checks that the class uses no streams, also not in its nested classes, constructors, initializers and lambdas:
+     * no call or method reference of {@code java.util.stream} or with a stream as result, e.g. {@code list.stream()},
+     * {@code text.chars()} or {@code Files.lines(...)}. The student's code does not run. A variable of type
+     * {@code Stream} alone does not count. The check looks only at how the code is written: always combine it with a
+     * behaviour test.
+     */
+    public void assertNoStreams() {
+        verifyExistence(true);
+        CodeCheck.ofClass(getClazz()).assertNoStreams(Failure.ofClass(getActualName()));
+    }
 }

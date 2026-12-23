@@ -21,6 +21,7 @@ regardingTheSupervisedCode:
     - "io.github.valentinherrmann.example.tests.Constants"
     - "io.github.valentinherrmann.example.tests.SecurityControlTest"
     - "io.github.valentinherrmann.example.tests.TimeoutControlTest"
+    - "io.github.valentinherrmann.example.tests.CodeCheckControlTest"
     - "io.github.valentinherrmann.example.tests.wrappers.AbstrWrapper"
     - "io.github.valentinherrmann.example.tests.wrappers.CarWrapper"
     - "io.github.valentinherrmann.example.tests.wrappers.DrivableWrapper"
