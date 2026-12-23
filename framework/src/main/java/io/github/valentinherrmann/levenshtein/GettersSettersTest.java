@@ -20,7 +20,9 @@ import static io.github.valentinherrmann.levenshtein.Utils.toWrapperType;
  * {@link LevenshteinSettings#isGettersSettersRequireSameObject()} is set. A case that fails only because a different
  * object was stored or returned gets a hint, and a failed case whose content differs is shown in preference to it.
  * Generated sample values fit the student's numeric types (e.g. whole numbers if the student declared {@code int}
- * instead of {@code double}); sample values passed by the author are used as they are.</p>
+ * instead of {@code double}); sample values passed by the author are used as they are. Without own sample values and
+ * setter condition, a type that attribute, getter and setter share is used instead of a non-matching expected one
+ * (see {@link #sharedOtherType}).</p>
  *
  * @see ClassWrapper#testGettersSetters(AttributeWrapper, MethodWrapper[])
  */
@@ -35,6 +37,12 @@ final class GettersSettersTest {
     private final MethodWrapper<?, ?> setter;
     private final Predicate<Object> setterCondition;
 
+    /** The type the author of the test expects. */
+    private final Class<?> expectedType;
+
+    /** The type to use instead of the expected one, see {@link #sharedOtherType}, or {@code null}. */
+    private final Class<?> otherType;
+
     /**
      * The type in which values are compared: the expected type, or the student's type if attribute, getter and
      * setter share one that only differs in boxing (e.g. {@code Boolean[]} for {@code boolean[]}). Then no array is
@@ -47,6 +55,9 @@ final class GettersSettersTest {
      * current value is compared with the getter).
      */
     private final List<Object> samples;
+
+    /** Why the constructor could not be called, if a test object was created without it. */
+    private AssertionError constructorFailure;
 
     private Failure firstFailure;
     private int failedCases;
@@ -84,14 +95,18 @@ final class GettersSettersTest {
             attribute.verifyExistence(true);
         }
         this.classWrapper = classWrapper;
-        this.attribute = attribute;
-        this.getter = foundGetter;
-        this.setter = foundSetter;
+        this.expectedType = attribute.getExpectedType();
+        // own sample values and conditions are written for the expected type
+        this.otherType = sampleValues == null && setterCondition == null
+                ? sharedOtherType(attribute, foundGetter, foundSetter) : null;
+        this.attribute = otherType == null ? attribute : attribute.expecting(otherType);
+        this.getter = otherType == null || foundGetter == null ? foundGetter : foundGetter.expecting(otherType);
+        this.setter = otherType == null || foundSetter == null ? foundSetter : foundSetter.expecting(otherType);
         this.setterCondition = (Predicate<Object>) setterCondition;
 
         List<Class<?>> types = studentTypes().distinct().toList();
-        this.valueType = types.size() == 1 && Utils.isSameBoxed(attribute.getExpectedType(), types.get(0))
-                ? types.get(0) : attribute.getExpectedType();
+        this.valueType = types.size() == 1 && Utils.isSameBoxed(this.attribute.getExpectedType(), types.get(0))
+                ? types.get(0) : this.attribute.getExpectedType();
 
         List<Object> values = sampleValues != null ? new ArrayList<>(sampleValues) : generateFittingSamples();
         if (values == null && setter != null) {
@@ -109,6 +124,54 @@ final class GettersSettersTest {
             values.replaceAll(v -> arrayAs(v, valueType));
         }
         this.samples = values;
+    }
+
+    /**
+     * The student's type if the only mistake is that attribute, getter and setter consistently have another type than
+     * expected (e.g. {@code String} for {@code double}). The test then runs as if that type were expected.
+     *
+     * @return the type, or {@code null} if the elements are used as expected: one of them has a usable type or is not
+     *         found at all, their types differ, or no sample values can be generated
+     */
+    private static Class<?> sharedOtherType(AttributeWrapper<?, ?> attribute, MethodWrapper<?, ?> getter, MethodWrapper<?, ?> setter) {
+        Class<?> type = attribute.actualFieldType();
+        try {
+            if (generateSamples(type) == null || (setter != null && generateSamples(attribute.getExpectedType()) == null)) {
+                return null; // the second case is a mistake of the test, reported for every student
+            }
+        }
+        catch (LinkageError e) {
+            return null; // an enum of the student that cannot be initialized
+        }
+        boolean shared = attribute.foundWithOtherType() && hasOtherType(getter, type) && hasOtherType(setter, type);
+        return shared ? type : null;
+    }
+
+    /**
+     * @return whether the method is missing only because its return type (getter) or parameter (setter) is
+     *         {@code type}, or is not tested; {@code false} if the method found is the one of another wrapper
+     */
+    private static boolean hasOtherType(MethodWrapper<?, ?> method, Class<?> type) {
+        if (method == null) {
+            return true;
+        }
+        method.ensureChecked();
+        MethodWrapper<?, ?> other = method.expecting(type);
+        boolean getter = method.getParamTypes().length == 0;
+        return method.foundWithOtherType() && other.getOverallExistence() != WrapperProperty.Existence.MISSING
+                && (getter ? other.actualReturnType() : other.getActualParamTypes()[0]) == type
+                && !isExpectedElsewhere(other);
+    }
+
+    /**
+     * @return whether the found method has another name than expected, and another method wrapper of the class
+     *         expects that name with as many parameters (e.g. {@code setMinSpeed} found for {@code setMaxSpeed})
+     */
+    private static boolean isExpectedElsewhere(MethodWrapper<?, ?> method) {
+        String found = method.getActualName();
+        return !found.equals(method.getExpectedName()) && method.getParentClassWrapper().getMethodWrappers().stream()
+                .anyMatch(w -> w instanceof MethodWrapper<?, ?> m && found.equals(m.getExpectedName())
+                        && m.getParamTypes().length == method.getParamTypes().length);
     }
 
     /**
@@ -235,7 +298,7 @@ final class GettersSettersTest {
         Class<?> field = attribute.actualFieldType();
         Class<?> getterType = getter == null ? null : getter.actualReturnType();
         Class<?> setterType = setter == null ? null : setter.getActualParamTypes()[0];
-        return attribute.getExpectedType().isPrimitive()
+        return expectedType.isPrimitive()
                 || (field != null && field.isPrimitive())
                 || (getterType != null && getterType.isPrimitive())
                 || (setterType != null && setterType.isPrimitive());
@@ -244,7 +307,9 @@ final class GettersSettersTest {
     /**
      * Runs all applicable subtests with all sample values and fails with the {@link Failure} block of the first
      * failing case (the first stack overflow or out of memory error if there is one, see
-     * {@link Failure#isResourceError(Throwable)}), followed by the number of failed cases.
+     * {@link Failure#isResourceError(Throwable)}), followed by the number of failed cases. If an object was
+     * created without constructor, a failed case fails with the failure of the constructor instead: its fields are
+     * not initialized, so the getter or setter need not be at fault.
      */
     void run() {
         if (setter != null) {
@@ -257,6 +322,9 @@ final class GettersSettersTest {
             setterToGetter();
         }
         if (firstFailure != null) {
+            if (constructorFailure != null) {
+                throw constructorFailure;
+            }
             throw firstFailure.cases(failedCases, totalCases).error();
         }
     }
@@ -293,8 +361,28 @@ final class GettersSettersTest {
         return Messages.GETTERS_SETTERS_SCENARIO.format(label.get(), attribute.getExpectedName());
     }
 
+    /**
+     * @return a new default object. If the student uses the other type in the constructor as well, the test cannot
+     *         call it: then an object without constructor, unless the value set by the constructor is needed. Only
+     *         if the constructor used for the default object fails as not implemented for this reason
+     */
+    private Object newObject() {
+        try {
+            return classWrapper.getObj(true);
+        }
+        catch (AssertionError e) {
+            if (otherType != null && !attribute.isFinal() && classWrapper.getConstructorWrappers().stream()
+                    .anyMatch(c -> c instanceof ConstructorWrapper<?> constructor && constructor.hasThrown(e)
+                            && constructor.missingOnlyBecauseOf(expectedType, otherType))) {
+                constructorFailure = e;
+                return classWrapper.newObjWithoutConstructor();
+            }
+            throw e;
+        }
+    }
+
     private void setterToAttribute() {
-        Object obj = classWrapper.getObj(true);
+        Object obj = newObject();
         String scenario = scenario(Messages.GETTERS_SETTERS_SETTER_TO_ATTRIBUTE);
         for (Object value : samples) {
             Failure misfit = setterMisfit(scenario, value);
@@ -313,7 +401,7 @@ final class GettersSettersTest {
     }
 
     private void attributeToGetter() {
-        Object obj = classWrapper.getObj(true);
+        Object obj = newObject();
         String scenario = scenario(Messages.GETTERS_SETTERS_ATTRIBUTE_TO_GETTER);
         if (samples == null || attribute.isFinal()) {
             // no values can be set: compare the current value only
@@ -337,7 +425,7 @@ final class GettersSettersTest {
     }
 
     private void setterToGetter() {
-        Object obj = classWrapper.getObj(true);
+        Object obj = newObject();
         String scenario = scenario(Messages.GETTERS_SETTERS_SETTER_TO_GETTER);
         for (Object value : samples) {
             Failure misfit = setterMisfit(scenario, value);

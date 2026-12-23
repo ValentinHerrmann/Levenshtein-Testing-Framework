@@ -550,6 +550,17 @@ public class MethodWrapper<T, R> extends Wrapper<T>
     }
 
     /**
+     * @return a wrapper of the same getter (no parameters) or setter (one parameter) that expects another type as
+     *         return type or parameter; this wrapper and its verdict stay as they are
+     */
+    MethodWrapper<T, ?> expecting(Class<?> otherType) {
+        TypeRef other = TypeRef.ofNullableClass(otherType);
+        boolean getter = paramRefs.length == 0;
+        return new MethodWrapper<>(getParentClassWrapper(), name.expected, getter ? other : returnRef,
+                getter ? paramRefs : new TypeRef[] {other}, expectedModifiers());
+    }
+
+    /**
      * @return the return type of the student's method, or {@code null} if the method is missing
      */
     Class<?> actualReturnType() {

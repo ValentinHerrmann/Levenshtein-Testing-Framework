@@ -11,6 +11,7 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
  /**
  * Abstract base class for wrapping and verifying Java reflection elements (classes, methods, fields, constructors).
@@ -380,6 +381,14 @@ public abstract class Wrapper<T>
     }
 
     /**
+     * @return the expected modifiers as passed to the constructor, optional ones with their {@code ?} suffix
+     */
+    String[] expectedModifiers() {
+        return Stream.concat(expectedModifierSet.stream(), optionalModifierSet.stream().map(m -> m + "?"))
+                .toArray(String[]::new);
+    }
+
+    /**
      * Returns whether the given modifier keyword is part of the expected modifiers.
      *
      * @param modifier the modifier keyword, e.g. {@code "abstract"}
@@ -434,8 +443,9 @@ public abstract class Wrapper<T>
 
     /**
      * Whether a {@link Existence#MISSING} element was found by its name, but a type does not match (attribute
-     * type, return type or parameter types). It stays unusable, but {@link #toString()} reports it as a deviation
-     * that shows the student's signature.
+     * type, return type or parameter types). It stays unusable (except for {@code testGettersSetters}, see
+     * {@link GettersSettersTest}), but {@link #toString()} reports it as a deviation that shows the student's
+     * signature. Call it after the lookup.
      *
      * @return true if the element exists with another type
      */

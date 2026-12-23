@@ -110,6 +110,12 @@ not override `equals` (a `StringBuilder` is compared by its text nevertheless). 
 saying so. If other cases fail because the content differs, one of them is shown instead. See [Getters and
 setters](writing-tests.md#getters-and-setters).
 
+### A getter/setter test passes although the type is wrong
+
+This is intended if attribute, getter and setter consistently have the same other type and the test passes no own
+sample values and no setter condition: the test then checks that the getter and setter work, and the structural
+tests report the type. See [Getters and setters](writing-tests.md#getters-and-setters).
+
 ### How do my own checks get the same failure format?
 
 Throw `Failure.of(methodWrapper)...error()` instead of an AssertJ assertion, see

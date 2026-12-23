@@ -321,6 +321,25 @@ void priceGettersSetters() {
   with a failure block of the setter or getter; the other values are still checked.
 * The same holds for an array of the wrapper type (`Boolean[]` for `boolean[]`) and a more general type (`Object`
   for `double`): pass the sample values, and write the setter condition, for the expected type.
+* **Consistently another type** (e.g. a `String` attribute with a `String` getter and setter where `double` is
+  expected): the test runs with values of the student's type, so it checks that the getter and setter work, and
+  only the [structural tests](matching.md#a-found-element-with-another-type) report the type. This applies to
+  `testGettersSetters` and `testGetter` if all of these hold:
+  * you pass no own sample values and no setter condition;
+  * the attribute is found, and its type does not match the expected one;
+  * each getter and setter you pass would be found if exactly the student's type were expected: the getter
+    returns it, the setter takes it;
+  * sample values can be generated for the student's type (primitives, their wrappers, `String`, enums) and,
+    if you pass a setter, also for the expected type.
+
+  `null` is only a sample if the expected type and the student's type are both reference types. A getter or
+  setter whose name deviates does not count if another method wrapper of the class expects that name with as many
+  parameters. If the default object cannot be created because its constructor takes the student's type as well and
+  matches otherwise, the test uses an object [created without constructor](#independent-tests-and-mocks) (not for
+  a `final` attribute, whose value the constructor sets). Field initializers do not run for such an object, so if a
+  case fails on it, the test reports the constructor instead. This does not apply to the constructor of a nested
+  class that lacks the expected `static`. Every other test that needs these elements still fails. Pass own sample
+  values or a setter condition if the type matters.
 * Values are compared by content (`Objects.deepEquals`, and the text of a `StringBuilder` or `StringBuffer`), so a
   getter or setter may store or return a copy of an array or a `StringBuilder`; failure messages show the elements
   (`[true, false]`) or the text. The student's code gets a copy of each `StringBuilder` or `StringBuffer`
@@ -368,7 +387,8 @@ Hint: Expected and Actual are different objects, but the very same object is req
 
 * An exception of the getter or setter is shown as `Actual: IllegalStateException: message`. For an invalid
   value (setter condition) `Expected:` reads `value rejected (unchanged 2.50 or exception)`.
-* A missing getter, setter or attribute fails with the usual short "... is not implemented as expected".
+* A missing getter, setter or attribute, and one with another type (except in the case above), fails with the
+  usual short "... is not implemented as expected".
 
 * Wrong use (two getters, a method with two parameters, a condition without setter, no sample values for an
   unsupported type) throws an `IllegalArgumentException`.
