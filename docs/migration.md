@@ -162,6 +162,13 @@ getters and setters with another name and for attributes declared again, which a
   * A method with another name and another number of parameters, or one that belongs to another wrapper, is
     reported as `MISSING`, no longer as a `DEVIATION` with another type (e.g. a setter for a missing getter).
 
+* **Common pool with two threads in the templates** (#63): both templates start the tests with
+  `-Djava.util.concurrent.ForkJoinPool.common.parallelism=2`. Existing exams need no change. Add the option if the
+  students' code uses `supplyAsync` or `runAsync` without an executor, see
+  [Threads of the common pool](ares-setup.md#threads-of-the-common-pool).
+* **Utility class in the example exercise** (#63): `FleetCalculator` shows how to test static methods with a static
+  mock and a rule for recursion, see [Utility classes](writing-tests.md#utility-classes).
+
 ## Upgrading to 2026.11.1
 
 The changes since 2000.0.0, for test suites written against 2000.0.0 or 2026.11.0. Coming from 1000.x, first

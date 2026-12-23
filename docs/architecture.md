@@ -112,10 +112,10 @@ supervision (`@LevenshteinTest` + `@Policy`).
 projects, one per build tool. Their `assignment/` and `test/` folders are identical (CI checks this) except
 for one line in `SecurityPolicy.yaml`.
 
-* `assignment/src/.../vehicles`: the "student" solution (`Car`, `AbstractVehicle`, `Driveable`), explained
+* `assignment/src/.../vehicles`: the "student" solution (`Car`, `AbstractVehicle`, `Driveable`, `FleetCalculator`), explained
   in [`SIMPLIFIED_CONCEPTS.md`](https://github.com/ValentinHerrmann/Levenshtein-Testing-Framework/blob/main/example-maven/SIMPLIFIED_CONCEPTS.md)
 * `assignment-failing/src`: a solution with deliberate defects that shows the framework's messages
-* `test/.../tests`: `TestManager` (tests), `TestAbstr`/`TestImpl`/`TestInterface` (test logic),
+* `test/.../tests`: `TestManager` (tests), `TestAbstr`/`TestImpl`/`TestInterface`/`TestUtility` (test logic),
   `Constants` (Exercise Variants), `wrappers/*`, `SecurityPolicy.yaml`
 
 ## Class diagrams

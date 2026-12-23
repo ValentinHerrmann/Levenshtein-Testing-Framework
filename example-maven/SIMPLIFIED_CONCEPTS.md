@@ -7,7 +7,7 @@ This is the "student" side of the example exercise: the reference solution in
 [`test/.../wrappers`](test/io/github/valentinherrmann/example/tests/wrappers) that describes it for the
 Levenshtein Testing Framework; see the [Quick Start](https://valentinherrmann.github.io/Levenshtein-Testing-Framework/quick-start/) and [Writing Tests](https://valentinherrmann.github.io/Levenshtein-Testing-Framework/writing-tests/) for how the tests work.
 
-The code demonstrates several key object-oriented programming concepts in Java: interface constants, interface implementation, abstract super classes, super-class inheritance, method overriding, method overloading and constructor overloading. It uses a simple vehicle hierarchy with a `Driveable` interface and an `AbstractVehicle` abstract class, along with a concrete `Car` class that implements and extends these structures.
+The code demonstrates several key object-oriented programming concepts in Java: interface constants, interface implementation, abstract super classes, super-class inheritance, method overriding, method overloading and constructor overloading. It uses a simple vehicle hierarchy with a `Driveable` interface and an `AbstractVehicle` abstract class, along with a concrete `Car` class that implements and extends these structures. The utility class `FleetCalculator` adds static methods and recursion.
 
 Each concept has its own clearly named element, so every kind of naming deviation can be demonstrated on it while the structure stays coherent.
 
@@ -114,6 +114,29 @@ public Car(String manufacturer, int year) {
 }
 ```
 
+### 8. ✅ Utility Class
+**File**: `FleetCalculator.java`
+```java
+public final class FleetCalculator {
+    private FleetCalculator() {  // No objects: only static methods
+        throw new UnsupportedOperationException("FleetCalculator has only static methods");
+    }
+
+    public static double discountedPrice(double price) { ... }
+}
+```
+
+### 9. ✅ Recursion
+**File**: `FleetCalculator.java`
+```java
+public static double totalPrice(List<Double> prices) {
+    if (prices.isEmpty()) {
+        return 0.0;
+    }
+    return discountedPrice(prices.getFirst()) + totalPrice(prices.subList(1, prices.size()));
+}
+```
+
 ## Structure Overview
 
 ```mermaid
@@ -146,6 +169,11 @@ classDiagram
         +getInfo() String
         +start() void
         +getSpeed() double
+    }
+    class FleetCalculator {
+        -FleetCalculator()
+        +discountedPrice(double price)$ double
+        +totalPrice(List~Double~ prices)$ double
     }
     Car --|> AbstractVehicle : extends
     Car ..|> Driveable : implements

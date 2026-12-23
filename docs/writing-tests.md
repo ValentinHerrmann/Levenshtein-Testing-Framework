@@ -637,6 +637,43 @@ A mistake in one student member should fail only the tests of that member. `newO
 methods with test code and record calls. `mockStatic()` does the same for the static methods of a class. See
 [Independent Tests and Mocks](independent-tests.md).
 
+## Utility classes
+
+A class with only static methods needs no object, and its constructor often throws an exception. Let `getObj` return
+an object that is created without the constructor:
+
+```java
+public class FleetCalculatorWrapper<T> extends ClassWrapper<T> {
+    private final ConstructorWrapper<T> constructor = new ConstructorWrapper<>(this, "private");
+    private final MethodWrapper<T, Double> discountedPrice = new MethodWrapper<>(
+            this, "discountedPrice", double.class, new Class<?>[]{double.class}, "public", "static");
+    // totalPrice and the getters of the wrappers
+
+    public FleetCalculatorWrapper() {
+        super("FleetCalculator", "org.example.exam", "public", "final?");
+    }
+
+    @Override
+    public Object getObj(boolean forceNew) {
+        return newObjWithoutConstructor();
+    }
+}
+```
+
+The object is only used if a student forgot `static`: the structural test reports the missing modifier, and the
+behavioural tests call the method on this object. `invoke(...)` calls a static method without an object.
+
+```java
+calculator.discountedPrice().invoke(80000.0);
+calculator.constructor().invokeExpectingException(UnsupportedOperationException.class);
+```
+
+The example exercise tests such a class completely, in
+[`TestUtility`](https://github.com/ValentinHerrmann/Levenshtein-Testing-Framework/blob/main/example-maven/test/io/github/valentinherrmann/example/tests/TestUtility.java):
+`totalPrice` has one test for the result, one for the use of `discountedPrice` (see
+[static mocks](independent-tests.md#a-method-under-test-calls-a-static-method)) and one for the recursion (see
+[Recursion, loops and streams](#recursion-loops-and-streams)), so most mistakes cost only one of them.
+
 ## Configuration
 
 Configure at runtime in a static initializer of your test class (or in `@BeforeAll`):
@@ -763,6 +800,6 @@ public static String concreteClass() {
 ## Organising larger test suites
 
 The example splits the tests into three layers: `TestManager` carries the annotations and the
-`@Test`/`@TestFactory` methods, `TestAbstr`/`TestImpl`/`TestInterface` hold the test logic as static
+`@Test`/`@TestFactory` methods, `TestAbstr`/`TestImpl`/`TestInterface`/`TestUtility` hold the test logic as static
 methods, and `wrappers/*` describe the classes. Only the annotated class needs `@LevenshteinTest` and
 `@Policy`, but **every** helper class must be listed in `theFollowingClassesAreTestClasses`.

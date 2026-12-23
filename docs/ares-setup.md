@@ -141,6 +141,19 @@ Without the option, the first `mockStatic()` makes the JVM attach the agent itse
 Java release will forbid this by default. If the agent cannot be attached, `mockStatic()` fails with a message that
 names this option.
 
+### Threads of the common pool
+
+Both templates start the test JVM with this option (Gradle: `jvmArgs`, Maven: `argLine`):
+
+```text
+-Djava.util.concurrent.ForkJoinPool.common.parallelism=2
+```
+
+`CompletableFuture.supplyAsync` and `runAsync` without an executor run in the common pool of the JVM. Its size depends
+on the number of CPUs: with one or two CPUs, it runs one task after the other. With the option it runs two tasks at a
+time on every machine, so a test gives the same result on your computer and on Artemis. Threads and thread pools that
+the student's code creates do not depend on it.
+
 ## 3. Reserved-package guard (mandatory)
 
 Student classes in the build output come *before* every dependency

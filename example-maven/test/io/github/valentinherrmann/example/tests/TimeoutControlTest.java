@@ -21,9 +21,8 @@ import org.junit.platform.testkit.engine.EngineTestKit;
 /**
  * Regression guard for deadlines: student code running too long must be stopped by {@code @StrictTimeout}.
  *
- * <p>Ares 2 interrupts timed-out student code. Student code cannot react to that interrupt (all thread
- * operations are blocked by the policy), so Ares then halts the complete test JVM with exit code 124
- * ("fail closed"). This test therefore starts {@link TimeoutProbe} in a separate JVM with the same agent and
+ * <p>Ares 2 interrupts timed-out student code. An endless loop does not react to that interrupt, so Ares then
+ * halts the complete test JVM with exit code 124 ("fail closed"). This test therefore starts {@link TimeoutProbe} in a separate JVM with the same agent and
  * module flags and expects exactly that exit code. It deliberately carries no Ares annotation itself.</p>
  *
  * <p>Consequence for exams: an endless loop in student code ends the JVM of its test class. The Surefire

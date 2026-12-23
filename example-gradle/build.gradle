@@ -121,6 +121,9 @@ tasks.named('test', Test) {
             "-javaagent:${ares}/ares-agent.jar".toString(),
             "-javaagent:${ares}/byte-buddy-agent.jar".toString(), // for mockStatic()
             "-Xbootclasspath/a:${ares}/aspectjrt.jar".toString(),
+            // The common pool (supplyAsync without an executor) runs two tasks at a time on every machine; with
+            // one or two CPUs it would run one after the other.
+            '-Djava.util.concurrent.ForkJoinPool.common.parallelism=2',
             '--add-exports', 'java.base/java.lang=ALL-UNNAMED',
             '--add-exports', 'java.base/jdk.internal.misc=ALL-UNNAMED',
             '--add-opens', 'java.base/java.io=ALL-UNNAMED',

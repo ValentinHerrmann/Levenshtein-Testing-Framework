@@ -26,8 +26,8 @@ public final class SandboxControl {
 
     /**
      * Timeout control: a busy loop, bounded so that a broken timeout cannot hang the build.
-     * Student code cannot react to Ares' interrupt (Thread.sleep, Object.wait, Thread.interrupted are all
-     * blocked thread operations), so Ares halts the test JVM with exit code 124 when this times out.
+     * The loop does not react to Ares' interrupt, so Ares halts the test JVM with exit code 124 when this times
+     * out.
      */
     public static long busyLoop(long millis) {
         long end = System.nanoTime() + millis * 1_000_000L;

@@ -165,6 +165,11 @@ Check whether the student's subclass declares the attribute again: its methods t
 the class names it, and `setValue` writes both, see
 [An attribute declared again in the subclass](matching.md#an-attribute-declared-again-in-the-subclass).
 
+### How do I test a class with only static methods?
+
+Let `getObj` of its wrapper return `newObjWithoutConstructor()`, so that a constructor that throws does not matter, see
+[Utility classes](writing-tests.md#utility-classes).
+
 ### Results depend on the order of the tests
 
 Before each test, `@LevenshteinTest` gives every class wrapper a new default object and resets student attributes
