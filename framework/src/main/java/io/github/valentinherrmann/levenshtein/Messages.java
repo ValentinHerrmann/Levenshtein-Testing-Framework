@@ -686,6 +686,35 @@ public enum Messages {
             "Konstruktor '%s' in Klasse %s konnte nicht aufgerufen werden: %s",
             "Failed to invoke constructor '%s' in class %s: %s"),
 
+    /**
+     * Expected outcome of {@code assertPassesToSuper}.
+     * Placeholder: (1) names of the parameters.
+     */
+    SUPER_UNCHANGED(
+            "super(...) erhält unverändert: %s",
+            "super(...) gets unchanged: %s"),
+
+    /**
+     * Expected outcome of {@code assertPassesDerivedToSuper}.
+     * Placeholder: (1) names of the parameters.
+     */
+    SUPER_DERIVED(
+            "super(...) erhält (auch umgerechnet oder kopiert): %s",
+            "super(...) gets (converted or copied is fine): %s"),
+
+    /** Shown for an argument of {@code super(...)} that is neither a parameter nor a constant. */
+    SUPER_COMPUTED(
+            "<berechnet>",
+            "<computed>"),
+
+    /**
+     * Shown for a parameter whose name is not known.
+     * Placeholder: (1) its number, starting at 1.
+     */
+    PARAMETER(
+            "Parameter %d",
+            "parameter %d"),
+
     // -------------------------------------------------------------------------
     // Utils
     // -------------------------------------------------------------------------

@@ -6,9 +6,9 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * EXAMPLE ONLY - not part of an exercise. Stands in for student code with loops, streams and recursion, so that
- * {@code CodeCheckControlTest} can prove that the checks of the framework read the class files of this build
- * correctly. The methods that read a file contain code woven in by Ares 2.
+ * EXAMPLE ONLY - not part of an exercise. Stands in for student code with loops, streams, recursion and super(...), so
+ * that {@code CodeCheckControlTest} can prove that the checks of the framework read the class files of this build
+ * correctly. The methods and the constructor that read a file contain code woven in by Ares 2.
  */
 public final class CodeCheckControl {
 
@@ -41,5 +41,24 @@ public final class CodeCheckControl {
     /** A stream. */
     public static long evenCount(List<Integer> numbers) {
         return numbers.stream().filter(n -> n % 2 == 0).count();
+    }
+
+    static class Text {
+
+        private final String path;
+        private final String content;
+
+        Text(String path, String content) {
+            this.path = path;
+            this.content = content;
+        }
+    }
+
+    /** Passes the path and the content of the file to the superclass. */
+    static class Note extends Text {
+
+        Note(String path, int pages) throws IOException {
+            super(path, Files.readString(Path.of(path)));
+        }
     }
 }

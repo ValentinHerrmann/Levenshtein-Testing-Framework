@@ -5,9 +5,12 @@ import org.assertj.core.api.Assertions;
 
 import static io.github.valentinherrmann.levenshtein.WrapperProperty.Existence.*;
 
+import java.lang.classfile.ClassModel;
+import java.lang.classfile.MethodModel;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
+import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 
 /**
@@ -359,6 +362,72 @@ public class ConstructorWrapper<T> extends Wrapper<T>
             failure.thrownInsteadOf(expected, t);
         }
         throw failure.error();
+    }
+
+    /**
+     * Checks that the constructor passes the given parameters unchanged to the constructor of the superclass, e.g.
+     * {@code super(name, year)}. The check reads the compiled code: no student code runs, so a mistake in the
+     * superclass constructor does not fail it. It looks only at how the code is written: always combine it with a
+     * behaviour test.
+     *
+     * <p>Unchanged means the value of the parameter itself, also through a local variable, {@code this(...)}, a cast
+     * to a more general type, boxing, an implicit conversion such as {@code int} to {@code double}, or
+     * {@link java.util.Objects#requireNonNull(Object)}. Checks before {@code super(...)} are allowed. For solutions
+     * that may convert or copy the value first, use {@link #assertPassesDerivedToSuper(int...)}.</p>
+     *
+     * <p>Parameters of the same type must be passed in the given order. Other arguments of {@code super(...)}, e.g.
+     * constants, are not checked. Name a parameter twice if it is passed twice: {@code assertPassesToSuper(0, 0)}
+     * for {@code super(side, side)}.</p>
+     *
+     * @param paramIndices the positions of the parameters in this wrapper's parameter types, starting at 0
+     * @throws IllegalArgumentException if no position is given or this constructor has no such parameter
+     */
+    public void assertPassesToSuper(int... paramIndices) {
+        assertPassesToSuper(false, paramIndices);
+    }
+
+    /**
+     * Like {@link #assertPassesToSuper(int...)}, but also accepts an argument that is computed from the parameter,
+     * e.g. {@code super(values.clone())}, {@code super(name.trim())} or {@code super(Math.max(0, price))}.
+     *
+     * <p>An argument list of constants and other parameters fails. How a value is computed, the order of computed
+     * arguments, and which of the parameters used before {@code super(...)} a computed argument comes from are not
+     * checked: always combine it with a behaviour test.</p>
+     *
+     * @param paramIndices the positions of the parameters in this wrapper's parameter types, starting at 0
+     * @throws IllegalArgumentException if no position is given or this constructor has no such parameter
+     */
+    public void assertPassesDerivedToSuper(int... paramIndices) {
+        assertPassesToSuper(true, paramIndices);
+    }
+
+    private void assertPassesToSuper(boolean derived, int[] paramIndices) {
+        if (paramIndices.length == 0) {
+            throw new IllegalArgumentException("Name at least one parameter that is passed to super(...)");
+        }
+        for (int index : paramIndices) {
+            if (index < 0 || index >= paramRefs.length) {
+                throw new IllegalArgumentException("There is no parameter " + index + " in the expected constructor "
+                        + expectedToString() + "; positions start at 0");
+            }
+        }
+        verifyExistence(true);
+        Class<T> clazz = getParentClassWrapper().getClazz();
+        StudentCode classes = StudentCode.of(clazz);
+        ClassModel owner = classes.model(clazz);
+        MethodModel code = StudentCode.method(owner, "<init>", StudentCode.descriptor(constructor));
+        SuperCall call = SuperCall.of(classes, owner, code);
+
+        int hidden = outerType == null ? 0 : 1; // the object of the outer class is the first parameter then
+        int[] positions = Arrays.stream(paramIndices).map(i -> i + hidden).toArray();
+        if (!call.passes(derived, positions)) {
+            IntFunction<String> names = i -> i < hidden ? null : SuperCall.parameterName(code, i, hidden);
+            Messages expected = derived ? Messages.SUPER_DERIVED : Messages.SUPER_UNCHANGED;
+            throw Failure.of(this)
+                    .expectedText(expected.format(
+                            Arrays.stream(positions).mapToObj(names).collect(Collectors.joining(", "))))
+                    .actualText(CodeCheck.place(call.describe(names), call.line())).error();
+        }
     }
 
     private boolean isParentAbstract() {

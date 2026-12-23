@@ -122,6 +122,25 @@ class ValueTypesTest {
         assertThat(values.of(ends.get(1), 0)).containsExactly(SECOND);
     }
 
+    /** The values below the loop are not known in code that only a jump back reaches. */
+    @Test
+    void codeAfterALoopHasTheValuesBelowTheLoop() throws Exception {
+        List<CodeElement> elements = handmade(code -> {
+            Label body = code.newLabel();
+            Label condition = code.newLabel();
+            Label end = code.newLabel();
+            code.getstatic(ANY, "first", FIRST).goto_(condition)
+                    .labelBinding(body).getstatic(ANY, "second", SECOND).goto_(end)
+                    .labelBinding(condition).iconst_1().ifne(body).getstatic(ANY, "any", ANY)
+                    .labelBinding(end).areturn();
+        });
+        ValueTypes values = new ValueTypes(StudentCode.of(Class.forName(OPERANDS, false, fixtures())), elements);
+        int end = returns(elements).getFirst();
+
+        assertThat(values.of(end, 0)).containsExactlyInAnyOrder(SECOND, ANY);
+        assertThat(values.of(end, 1)).containsExactly(FIRST);
+    }
+
     /** The order of the variables in the class file does not matter. */
     @Test
     void variableWithTheSlotOfAnotherOne() throws Exception {
@@ -149,9 +168,9 @@ class ValueTypesTest {
     }
 
     private static List<CodeElement> handmade(Consumer<CodeBuilder> code) {
-        ClassFile files = ClassFile.of();
-        byte[] bytes = files.build(ANY,
-                c -> c.withMethodBody("run", MethodTypeDesc.of(ANY), ClassFile.ACC_STATIC, code));
+        ClassFile files = ClassFile.of(ClassFile.StackMapsOption.DROP_STACK_MAPS);
+        byte[] bytes = files.build(ANY, c -> c.withVersion(ClassFile.JAVA_5_VERSION, 0)
+                .withMethodBody("run", MethodTypeDesc.of(ANY), ClassFile.ACC_STATIC, code));
         return files.parse(bytes).methods().getFirst().code().orElseThrow().elementList();
     }
 

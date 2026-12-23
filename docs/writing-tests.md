@@ -166,6 +166,10 @@ With `LevenshteinSettings.setRedeclaredAttributesDeviate(true)`, `setValue` also
 [attribute declared again in a subclass](matching.md#an-attribute-declared-again-in-the-subclass), while `getValue`
 reads the superclass attribute only.
 
+To check what a subclass constructor passes to `super(...)`, even if the superclass constructor is wrong, add
+[`assertPassesToSuper(...)`](independent-tests.md#a-subclass-constructor-calls-a-broken-superclass-constructor) to the
+behaviour test.
+
 ### When the student's element is missing or throws
 
 * A `MISSING` element fails the call with "... is not implemented as expected. See structural Tests for details".

@@ -78,6 +78,10 @@ getters and setters with another name and for attributes declared again, which a
   wrappers, `assertUsesStreams()` and `assertRecursive()` of method wrappers, see
   [Recursion, loops and streams](writing-tests.md#recursion-loops-and-streams). They can replace own checks of the
   source or bytecode.
+* **Arguments of `super(...)`** (#56): new checks `assertPassesToSuper(...)` and `assertPassesDerivedToSuper(...)` of
+  constructor wrappers. They tell a wrong subclass constructor from a wrong superclass constructor, see
+  [A subclass constructor calls a broken superclass constructor](independent-tests.md#a-subclass-constructor-calls-a-broken-superclass-constructor).
+  Existing tests need no change.
 
 * **Readable texts for mocks and foreign methods**: "cannot be overridden (final)" is now "must not be declared
   final", an abstract method without override reads "Method m in class C is abstract (it has no

@@ -1,7 +1,8 @@
 # Independent Tests and Mocks
 
 How to create objects without the student's constructor, replace single student methods with test code, and
-check that a method was called, so that a mistake in one student member fails only the tests of that member.
+check that a method was called or what a constructor passes to `super(...)`, so that a mistake in one student member
+fails only the tests of that member.
 
 ## Why tests cascade
 
@@ -75,6 +76,48 @@ the missing `static`. Without an object, `setValue`, `getValue` and `invoke` use
 test, and the class itself for a `static` member. If no constructor may run, create **one** object with
 `newObjWithoutConstructor()` and pass it to every call.
 
+## A subclass constructor calls a broken superclass constructor
+
+A test that creates a `Car` and reads the inherited `manufacturer` also fails if only the constructor of
+`AbstractVehicle` is wrong. Check what the subclass itself is responsible for:
+
+```java
+carWrapper.constructor().assertPassesToSuper(0, 1);   // super(manufacturer, year)
+```
+
+The numbers are the positions of the parameters in the types of the constructor wrapper, starting at 0. A failure shows
+the call:
+
+```text
+Constructor: Car(String, int, double)
+Expected:    super(...) gets unchanged: manufacturer, year
+Actual:      super(manufacturer, 2020), line 23
+```
+
+**These checks look only at how the code is written; always combine them with a behaviour test.** No student code
+runs, so neither the superclass constructor nor a static initialiser can fail them. Use them only if the exercise asks
+for the call of `super(...)`: a constructor that calls a setter instead fails.
+
+| Call | Accepts |
+|---|---|
+| `assertPassesToSuper(positions...)` | the value of the parameter itself |
+| `assertPassesDerivedToSuper(positions...)` | also a value computed from the parameter, e.g. `super(values.clone())`, `super(name.trim())` or `super(Math.max(0, price))` |
+
+* **What counts as unchanged**: the parameter also through a local variable or `this(...)`, after a cast to a more
+  general type, boxing or unboxing, an implicit conversion such as `int` to `double`, or `Objects.requireNonNull(name)`.
+  Statements before `super(...)` that only check or read the parameter are allowed.
+* **Which check to use**: use `assertPassesDerivedToSuper` if the exercise allows a copy or a correction of the value, or
+  if a sample solution fails the strict check, e.g. one that calls an own helper method (`super(check(name))`).
+* **Order**: parameters that are passed to the same type of the superclass constructor must be in the given order. If
+  the order in the superclass is up to the students, check each parameter in a call of its own.
+* **Further arguments**, e.g. constants, are not checked. For `super(side, side)` name the position twice:
+  `assertPassesToSuper(0, 0)`.
+* **Computed values**: `assertPassesDerivedToSuper` is generous. It does not check how a value is computed, in which
+  order computed arguments are passed, or, if several parameters are used before `super(...)`, which of them a computed
+  argument comes from. The behaviour test decides.
+* A missing class or constructor fails with the usual "... is not implemented as expected". A constructor with deviating
+  types, e.g. `Integer` for `int`, is checked like the expected one.
+
 ## `Mock` in detail
 
 | Call | Effect |
@@ -120,7 +163,8 @@ These cannot be replaced, and the call fails readably instead:
 
 * `final` classes and methods, records, enums, sealed classes;
 * `static` and `private` methods;
-* constructors.
+* constructors; to test a subclass independently of the superclass constructor, see
+  [above](#a-subclass-constructor-calls-a-broken-superclass-constructor).
 
 Two more limits concern code that bypasses the methods:
 

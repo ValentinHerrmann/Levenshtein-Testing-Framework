@@ -41,7 +41,7 @@ Closest:	strat() (40 % of the name differs, up to 20 % counts as a typo)
 * **Recursion, loops and streams**: require recursion or streams, forbid loops or streams, without running the
   student's code
 * **Independent tests**: objects without running a student constructor, test-owned method overrides and call
-  checks (`mock()`)
+  checks (`mock()`), checks of what a constructor passes to `super(...)`
 * **Student classes as member types**: attributes, return and parameter types may be other student classes,
   found with the same tolerance
 * **Abstract classes and interfaces** instantiated through Byte Buddy subclasses

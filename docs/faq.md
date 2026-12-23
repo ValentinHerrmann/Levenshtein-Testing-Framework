@@ -187,4 +187,6 @@ that are `static` although an instance attribute is expected. What still carries
   more general type, see [Types](matching.md#types)); reordered parameters are `MISSING`.
 * Mocks (`mock()`, `newObjOverriding`) cannot replace `final` classes or methods, records, enums, sealed
   classes, `static` or `private` methods, or constructors, and an attribute read directly by student code
-  bypasses every override. See [Independent Tests and Mocks](independent-tests.md#limits).
+  bypasses every override. See [Independent Tests and Mocks](independent-tests.md#limits). For a wrong superclass
+  constructor, see
+  [A subclass constructor calls a broken superclass constructor](independent-tests.md#a-subclass-constructor-calls-a-broken-superclass-constructor).

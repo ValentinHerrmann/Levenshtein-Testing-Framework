@@ -45,12 +45,13 @@ import org.assertj.core.api.Assertions;
  *
  * <h3>2. Test Coverage for Car Implementation</h3>
  *
- * <p>This class provides 8 tests covering all OOP concepts:</p>
+ * <p>This class provides 9 tests covering all OOP concepts:</p>
  *
- * <h4>Constructor Testing (2 tests)</h4>
+ * <h4>Constructor Testing (3 tests)</h4>
  * <ul>
  *   <li>{@link #testConstructorFull()} - Full constructor with all parameters</li>
  *   <li>{@link #testConstructorDefault()} - <b>Constructor overloading</b> demonstration</li>
+ *   <li>{@link #testConstructorPassesToSuper()} - Independent of the constructor of AbstractVehicle</li>
  * </ul>
  *
  * <h4>Interface Implementation (2 tests)</h4>
@@ -285,6 +286,16 @@ public class TestImpl {
         Assertions.assertThat((double)price)
             .withFailMessage("Default constructor should set price to 20000.0")
             .isEqualTo(20000.0, Assertions.within(0.001));
+    }
+
+    /**
+     * Tests that both constructors pass manufacturer and year to {@code super(...)}, the second one through
+     * {@code this(...)}. No student code runs, so a mistake in the constructor of AbstractVehicle does not fail
+     * this test. It looks only at how the code is written: {@link #testConstructorFull()} tests the result.
+     */
+    public static void testConstructorPassesToSuper() {
+        carImpl().constructor_full().assertPassesToSuper(0, 1);
+        carImpl().constructor_default().assertPassesToSuper(0, 1);
     }
 
     /**

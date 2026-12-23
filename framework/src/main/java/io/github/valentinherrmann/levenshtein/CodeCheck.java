@@ -287,7 +287,7 @@ final class CodeCheck {
     /**
      * @return the line of the first instruction at or after the position, 0 if it is not known
      */
-    private static int lineAt(List<CodeElement> code, int position) {
+    static int lineAt(List<CodeElement> code, int position) {
         int instruction = position;
         while (!(code.get(instruction) instanceof Instruction)) {
             instruction++;
