@@ -176,6 +176,14 @@
             <id>mutation</id>
             <build>
                 <plugins>
+                    <!-- PIT runs all tests itself first and fails if one fails. -->
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <skipTests>true</skipTests>
+                        </configuration>
+                    </plugin>
                     <plugin>
                         <groupId>org.pitest</groupId>
                         <artifactId>pitest-maven</artifactId>
@@ -213,7 +221,18 @@
                             <mutators>
                                 <mutator>STRONGER</mutator>
                             </mutators>
-                            <threads>2</threads>
+                            <!--
+                              PIT redefines a class for every mutant, and the JVM then throws compiled code away
+                              again: the C2 compiler would take more CPU time than the tests. Without it, each of
+                              the four JVMs needs about one core (CI has four). The heap limit is for mutants that
+                              allocate without end.
+                            -->
+                            <threads>4</threads>
+                            <jvmArgs>
+                                <jvmArg>-XX:TieredStopAtLevel=1</jvmArg>
+                                <jvmArg>-XX:+UseSerialGC</jvmArg>
+                                <jvmArg>-Xmx1g</jvmArg>
+                            </jvmArgs>
                             <timestampedReports>false</timestampedReports>
                             <outputFormats>
                                 <format>HTML</format>

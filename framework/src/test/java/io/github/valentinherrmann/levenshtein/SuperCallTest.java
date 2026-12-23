@@ -44,7 +44,7 @@ class SuperCallTest {
 
     /** @return the class loader of the compiled fixtures */
     ClassLoader fixtures() {
-        return SuperCallTest.class.getClassLoader();
+        return JavacFixtures.LOADER;
     }
 
     @BeforeEach
