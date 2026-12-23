@@ -1,6 +1,6 @@
 package io.github.valentinherrmann.example.tests;
 
-import static io.github.valentinherrmann.levenshtein.StructuralLevenshtein.structuralTestFactory;
+import static io.github.valentinherrmann.levenshtein.StructuralLevenshtein.namedStructuralTestFactory;
 import static io.github.valentinherrmann.levenshtein.StructuralLevenshtein.DetailLevel.*;
 import static org.assertj.core.api.Assertions.*;
 
@@ -72,7 +72,7 @@ import java.util.List;
  * <pre>{@code
  * &#64;TestFactory
  * List<DynamicTest> structFactory() {
- *     return structuralTestFactory(
+ *     return namedStructuralTestFactory(
  *         ONE_PER_MEMBER_CATEGORY,  // Detail level
  *         driveableInterface,        // Classes to verify
  *         vehicleAbstr,
@@ -420,11 +420,11 @@ public class TestManager {
      * </ul>
      *
      * @return list of dynamically generated JUnit tests
-     * @see io.github.valentinherrmann.levenshtein.StructuralLevenshtein#structuralTestFactory
+     * @see io.github.valentinherrmann.levenshtein.StructuralLevenshtein#namedStructuralTestFactory
      */
     @TestFactory
     List<DynamicTest> structFactory() {
-        return structuralTestFactory(
+        return namedStructuralTestFactory(
             ONE_PER_MEMBER_CATEGORY,
             driveableInterface,
             vehicleAbstr,

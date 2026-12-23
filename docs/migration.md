@@ -153,6 +153,10 @@ getters and setters with another name and for attributes declared again, which a
   [Partial points with case groups](writing-tests.md#partial-points-with-case-groups).
 * **New: grading overview** (#57): `GradingOverview.markdown` writes a table of tasks, tests and points for the
   problem statement. See [Grading overview for students](writing-tests.md#grading-overview-for-students).
+* **New: structural tests by name with Maven** (#77): `StructuralLevenshtein.namedStructuralTestFactory` reports
+  `Methods[Car]` instead of `structure()[4]`. Existing exercises need no change, `structuralTestFactory` keeps all
+  reported names. The templates use the new method. See
+  [Structural tests by name with Maven](#structural-tests-by-name-with-maven).
 * **Clearer structural reports** (#55). Verdicts and scores do not change; tests that assert on message texts
   need updating.
   * The second line of a `DEVIATION` or `MISSING` report says what it means for the other tests, instead of "If
@@ -179,6 +183,26 @@ getters and setters with another name and for attributes declared again, which a
   [Tests with threads](writing-tests.md#tests-with-threads). Existing exams need no change.
 * **Utility class in the example exercise** (#63): `FleetCalculator` shows how to test static methods with a static
   mock and a rule for recursion, see [Utility classes](writing-tests.md#utility-classes).
+
+### Structural tests by name with Maven
+
+With Gradle, `namedStructuralTestFactory` and `structuralTestFactory(level, wrappers...)` report the same names, so
+you can switch at any time. With Maven, switching renames every structural test, and Artemis treats a renamed test as
+a new one: the old tests become inactive, and the new ones start with weight 1 and the default visibility of the
+exercise. Leave an exercise that students already work on as it is. To switch before the start:
+
+1. Note weight, bonus and visibility of the tests `structure()[1]`, `structure()[2]`, ... The new tests have the same
+   order.
+2. Replace `structuralTestFactory(level, wrappers...)` with `namedStructuralTestFactory(level, wrappers...)`. If
+   several factories check the same class, merge them into one call, because
+   [each name must be unique in the exercise](writing-tests.md#structural-tests). Several factories with
+   `ONE_FOR_EVERYTHING` all report `Structural[all]`: use `ONE_PER_CLASS` instead.
+   `structuralTestFactory(level, false, wrappers...)` has no counterpart: the tests of empty groups are gone.
+3. Build the solution on Artemis and set weight, bonus and visibility of the new tests at once: until then, tests that
+   were hidden before may be visible.
+4. Refer to the new tests in the tasks of the problem statement and in the
+   [grading overview](writing-tests.md#grading-overview-for-students).
+5. Build the template and all existing submissions again, because their results belong to the old tests.
 
 ## Upgrading to 2026.11.1
 

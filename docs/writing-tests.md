@@ -99,7 +99,7 @@ and `getParamTypes()` return `null` for a student class that is missing.
 ```java
 @TestFactory
 List<DynamicTest> structure() {
-    return StructuralLevenshtein.structuralTestFactory(
+    return StructuralLevenshtein.namedStructuralTestFactory(
             DetailLevel.ONE_PER_MEMBER_CATEGORY, driveable, vehicle, car);
 }
 ```
@@ -112,13 +112,24 @@ List<DynamicTest> structure() {
 | `ONE_PER_MEMBER` | `Class[Car]`, `Constructor[public Car(String, int)]`, `Attribute[Car.price]`, `Method[Car.public void start()]`, ... |
 
 Pick the level that matches your grading granularity: each generated test is its own test case (on
-Artemis, too). Gradle reports it with the name above, Maven's Surefire with the factory method and the position
-(`structure()[1]`, `structure()[2]`, ...), in the same order.
+Artemis, too), and both build tools report it with the name above.
 
+* **Names on Artemis:** Artemis stores points and visibility by test name. A name stays the same when you add other
+  classes. It changes with the name of the class and, with `ONE_PER_MEMBER`, with the expected signature.
+* **Unique names:** pass each class to only one call. Two calls for the same class, also in different test classes or
+  hidden tests, both create e.g. `Class[Car]`, and Artemis scores a result with two tests of the same name with 0.
+  Use `ONE_FOR_EVERYTHING` in only one call: its test is always named `Structural[all]`, whatever the classes are.
+  Artemis ignores upper and lower case, so with `ONE_PER_MEMBER` the attributes `SIZE` and `size` of one class
+  collide, too; use `ONE_PER_MEMBER_CATEGORY` for such a class.
+* **Hidden structural tests** are registered like [hidden case groups](#partial-points-with-case-groups).
+* `structuralTestFactory(level, wrappers...)` creates the same tests, but Maven reports them with the factory method
+  and the position (`structure()[1]`, `structure()[2]`, ...), so another class can move the points to other tests. It
+  is there for exercises that already use these names, see
+  [Structural tests by name with Maven](migration.md#structural-tests-by-name-with-maven).
 * A test that checks more than one element starts its failure message with the number of correct ones
   ("This test checks 7 elements together (5 of them correct) and passes only if all are correct."), so students
   see why one wrong element fails the whole test.
-* The order is deterministic; duplicate names get a `#2` suffix instead of replacing each other.
+* The order is deterministic; duplicate names within one call get a `#2` suffix instead of replacing each other.
 * A group without wrappers gets no test (e.g. no `Attributes[OpenAirStage]` for a subclass without own
   attributes), because it would always pass, also for an untouched template. `structuralTestFactory(level,
   false, wrappers...)` still generates them.

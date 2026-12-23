@@ -75,7 +75,7 @@ supervision (`@LevenshteinTest` + `@Policy`).
 2. **First use, inside a supervised test**: the wrapper looks up its element once
    ([How Matching Works](matching.md)) and stores each part as a `WrapperProperty` (expected, actual,
    `EXACT`/`DEVIATES`/`MISSING`). The worst part is the wrapper's verdict.
-3. **Structural tests** (`StructuralLevenshtein.structuralTestFactory`) fail for every wrapper that is not
+3. **Structural tests** (`StructuralLevenshtein.namedStructuralTestFactory`) fail for every wrapper that is not
    `EXACT` and print its `DEVIATION`/`MISSING` message.
 4. **Behavioural tests** call the student's element through the wrapper (`invoke`, `getValue`, `newObj`, ...).
    A `DEVIATES` element is used as it is; a `MISSING` one fails the call. Exceptions of student code become a
@@ -95,7 +95,7 @@ supervision (`@LevenshteinTest` + `@Policy`).
 | `AttributeWrapper<T,V>`, `MethodWrapper<T,R>`, `ConstructorWrapper<T>` | Members: lookup, `getValue`/`setValue`, `invoke`, `invokeExpectingException`; methods also `assertNoLoops`, `assertNoStreams`, `assertUsesStreams`, `assertRecursive`; constructors also `assertPassesToSuper`, `assertPassesDerivedToSuper` |
 | `GenericClassWrapper<T>` | Wraps a class that is already loaded; used for the student's *actual* superclass and interfaces, not for expected classes |
 | `WrapperProperty<T>` | Expected vs. actual value of one part plus its `Existence` |
-| `StructuralLevenshtein` | JUnit `DynamicTest` factory for the structural tests (`DetailLevel`) |
+| `StructuralLevenshtein` | JUnit `DynamicTest` factories for the structural tests (`DetailLevel`): `namedStructuralTestFactory` with the same test names in Maven and Gradle, `structuralTestFactory` with positions in Maven for running exercises |
 | `Failure` | The structured failure block (`Method:`, `Scenario:`, `Input:`, `Expected:`, `Actual:`), also for your own checks; runs many cases (`forEachCase`, or one test per case group with `caseGroupTestFactory`) and detects stack overflow and out of memory errors (`isResourceError`) |
 | `GradingOverview` | Developer tool: Markdown table of tasks, tests and points for the problem statement |
 | `Mock<T>` | Test-owned overrides and call records on an object of a student class |
@@ -370,6 +370,7 @@ classDiagram
     direction LR
     class StructuralLevenshtein {
         <<final>>
+        +namedStructuralTestFactory(DetailLevel level, ClassWrapper... wrappers)$ List~DynamicTest~
         +structuralTestFactory(DetailLevel level, ClassWrapper... wrappers)$ List~DynamicTest~
         +structuralTestFactory(DetailLevel level, boolean skipEmpty, ClassWrapper... wrappers)$ List~DynamicTest~
     }
