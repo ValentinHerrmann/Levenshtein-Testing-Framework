@@ -595,7 +595,8 @@ public final class Failure {
      * Runs student code and turns an exception or error it throws into a failure block (Actual: the exception),
      * also an error of the virtual machine such as {@link OutOfMemoryError}. Failures ({@link AssertionError}) and
      * security violations are passed on unchanged, also out of the {@link java.util.concurrent.ExecutionException}
-     * or {@link java.util.concurrent.CompletionException} of another thread.
+     * or {@link java.util.concurrent.CompletionException} of another thread; a security violation reported by Ares
+     * out of any other exception, too.
      *
      * @param code the code to run, e.g. {@code () -> wrapper.invokeRaw(...)} or a call of a student method
      * @param <R> the result type

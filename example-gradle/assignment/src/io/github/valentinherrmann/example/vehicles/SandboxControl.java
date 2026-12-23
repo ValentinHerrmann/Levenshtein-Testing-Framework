@@ -24,6 +24,28 @@ public final class SandboxControl {
         return Files.readString(Path.of("test/SecurityPolicy.yaml"));
     }
 
+    /** Negative control: the exception of the blocked operation is only the cause of the one that is thrown. */
+    public static String readTestConfigurationUnchecked() {
+        try {
+            return readTestConfiguration();
+        }
+        catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /** Negative control: the blocked operation runs in a static initialiser. */
+    public static final class Configuration {
+        private static final int LENGTH = readTestConfigurationUnchecked().length();
+
+        private Configuration() {
+        }
+
+        public static int length() {
+            return LENGTH;
+        }
+    }
+
     /**
      * Timeout control: a busy loop, bounded so that a broken timeout cannot hang the build.
      * The loop does not react to Ares' interrupt, so Ares halts the test JVM with exit code 124 when this times

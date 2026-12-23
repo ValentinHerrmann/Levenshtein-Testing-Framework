@@ -5,6 +5,7 @@ import de.tum.cit.ase.ares.api.util.ReflectionTestUtils;
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -17,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -43,7 +45,7 @@ final class Invocations {
     /** Characters of the message of an exception shown before it is cut. */
     static final int MAX_MESSAGE_LENGTH = 1000;
 
-    /** Causes followed in the wrappers of other threads (also guards against causes that never end or form a circle). */
+    /** Causes followed, e.g. in the wrappers of other threads (also guards against causes that never end or form a circle). */
     private static final int MAX_WRAPPERS = 100;
 
     /** Nesting depth of arrays, collections and causes shown (also guards against an array that contains itself). */
@@ -57,6 +59,16 @@ final class Invocations {
 
     /** The suffix of a subclass that the framework generated (mocks, overrides), e.g. {@code "$ByteBuddy$WrnzYUgR"}. */
     private static final Pattern GENERATED_SUFFIX = Pattern.compile("\\$ByteBuddy\\$\\w+");
+
+    /** The start of the names of all classes of Ares. */
+    private static final String ARES = "de.tum.cit.ase.ares.";
+
+    /**
+     * What the JVM keeps of a {@link SecurityException} that ended a static initializer, see {@link #raisedByAres}. It
+     * cuts a very long text, with the thread at its end.
+     */
+    private static final Pattern KEPT_SECURITY_EXCEPTION = Pattern.compile(
+            "Exception java\\.lang\\.SecurityException: (.*?)(?: \\[in thread \"[^\"]*\"])?", Pattern.DOTALL);
 
     private Invocations() {
     }
@@ -95,11 +107,32 @@ final class Invocations {
     }
 
     static Object invoke(Method method, Object target, Object... args) throws Throwable {
+        if (Modifier.isStatic(method.getModifiers())) {
+            initialise(method.getDeclaringClass());
+        }
         return ReflectionTestUtils.invokeNonPublicMethodRethrowing(target, method, args);
     }
 
     static Object newInstance(Constructor<?> constructor, Object... args) throws Throwable {
+        initialise(constructor.getDeclaringClass());
         return ReflectionTestUtils.newInstanceFromNonPublicConstructorRethrowing(constructor, args);
+    }
+
+    /**
+     * Initialises the class of a static method or constructor just before its call, which would do it anyway:
+     * {@link ReflectionTestUtils} drops the exception of a static initializer and only names the method. As there, a
+     * failed initialisation fails the test, also one that expects an exception, and an error (e.g. a
+     * {@link StackOverflowError}) is thrown as it is.
+     */
+    private static void initialise(Class<?> c) {
+        Throwable failure = initialisationFailure(c);
+        rethrowIfCritical(failure);
+        if (failure instanceof ExceptionInInitializerError) {
+            Assertions.fail(Messages.CLASS_INITIALIZATION_FAILED.format(studentClass(c).getSimpleName(), describe(failure)));
+        }
+        if (failure instanceof Error e) {
+            throw e;
+        }
     }
 
     /**
@@ -108,7 +141,8 @@ final class Invocations {
      * Ares. Errors of the virtual machine thrown by the student code ({@link StackOverflowError} for endless
      * recursion, {@link OutOfMemoryError} for a loop that never stops growing, ...) are mistakes of the student
      * code and are reported like an exception (with a hint, see {@link Failure#thrown(Throwable)}).
-     * Both are found inside the wrapper of another thread, too, and thrown without it (see {@link #unwrap(Throwable)}).
+     * Both are found inside the wrapper of another thread, too, and the exception of Ares inside any other exception;
+     * they are thrown without it (see {@link #unwrap(Throwable)}).
      *
      * @param t the throwable caught while running student code
      */
@@ -123,16 +157,69 @@ final class Invocations {
     }
 
     /**
-     * The exception that a task of the student code threw in another thread: {@code Future.get()} and
-     * {@code CompletableFuture.join()} wrap it into an {@link ExecutionException} or {@link CompletionException}
-     * (also into both). Any other throwable, also one with a cause, is returned unchanged.
+     * The exception that decides how a throwable of the student code is reported: the exception of Ares if it is among
+     * the causes (see {@link #blockedOperation(Throwable)}), otherwise the one that a task of the student code threw in
+     * another thread. {@code Future.get()} and {@code CompletableFuture.join()} wrap that one into an
+     * {@link ExecutionException} or {@link CompletionException} (also into both). Any other throwable, also one with a
+     * cause, is returned unchanged.
      *
      * @param t the throwable caught while running student code
-     * @return the first cause that is no such wrapper; a wrapper without a (readable) cause is returned itself, and
-     *         one of the wrappers if their causes never end
+     * @return the exception of Ares, or the first cause that is no wrapper of another thread; a wrapper without a
+     *         (readable) cause is returned itself, and one of the wrappers if their causes never end
      */
     static Throwable unwrap(Throwable t) {
-        return levels(t).getLast();
+        SecurityException blocked = blockedOperation(t);
+        return blocked != null ? blocked : levels(t).getLast();
+    }
+
+    /**
+     * Searches a throwable and all its causes, whatever their types, for an exception with which Ares blocked an
+     * operation of the student code. A {@link SecurityException} that the student code created itself does not count.
+     *
+     * @param t the throwable caught while running student code (may be {@code null})
+     * @return the exception of Ares, or {@code null} if there is none
+     */
+    private static SecurityException blockedOperation(Throwable t) {
+        Throwable current = t;
+        for (int i = 0; current != null && i < MAX_WRAPPERS; i++) {
+            SecurityException blocked = raisedByAres(current);
+            if (blocked != null) {
+                return blocked;
+            }
+            try {
+                Throwable first = firstFailure(current);
+                current = first != current ? first : current.getCause();
+            }
+            catch (Throwable broken) {
+                current = broken; // the methods of an exception class of the student are student code
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Tells the exceptions of Ares from those of the student code. Of an exception that ended a static initializer,
+     * the JVM keeps only the text and the stack trace, as cause of the {@link NoClassDefFoundError} of each later use
+     * of the class.
+     *
+     * @return the exception of Ares (a new one with the text that was kept), or {@code null} if it is none
+     */
+    private static SecurityException raisedByAres(Throwable t) {
+        // only these classes: getStackTrace() and getMessage() of a class of the student are student code
+        boolean kept = t.getClass() == ExceptionInInitializerError.class && t.getMessage() != null;
+        if ((!kept && t.getClass() != SecurityException.class) || !origin(t).startsWith(ARES)) {
+            return null;
+        }
+        if (!kept) {
+            return (SecurityException) t;
+        }
+        Matcher text = KEPT_SECURITY_EXCEPTION.matcher(t.getMessage());
+        if (!text.matches()) {
+            return null;
+        }
+        SecurityException blocked = new SecurityException(text.group(1));
+        blocked.setStackTrace(t.getStackTrace());
+        return blocked;
     }
 
     /**
@@ -207,7 +294,8 @@ final class Invocations {
      * error of the virtual machine only count if the test asks for exactly that kind (the expected type is that
      * class or a subclass of it): expecting a supertype such as {@link RuntimeException} or {@link Throwable}
      * must not turn a sandbox violation or a stack overflow into a passed test. The same holds for a wrapper of
-     * another thread that contains one of them, also if the test expects the wrapper (see {@link #unwrap(Throwable)}).
+     * another thread that contains one of them and for any exception with the exception of Ares among its causes, also
+     * if the test expects the wrapper (see {@link #unwrap(Throwable)}).
      *
      * @param expected the exception type the test expects
      * @param t the throwable caught while running student code
@@ -220,7 +308,8 @@ final class Invocations {
         Throwable cause = unwrap(t);
         for (Class<?> kind : NOT_EXPECTED_AS_SUPERTYPE) {
             if (kind.isInstance(cause)) {
-                return kind.isAssignableFrom(expected);
+                // the exception of Ares inside an own SecurityException of the student is not that own one
+                return kind.isAssignableFrom(expected) && expected.isInstance(cause);
             }
         }
         return true;
@@ -294,13 +383,15 @@ final class Invocations {
 
     /** Whether the innermost frame is code of this framework or of Ares, not of the student. */
     private static boolean raisedByFramework(Throwable t) {
-        StackTraceElement[] trace = t.getStackTrace();
-        if (trace.length == 0) {
-            return false;
-        }
-        String origin = trace[0].getClassName();
+        String origin = origin(t);
         String originPackage = origin.substring(0, Math.max(origin.lastIndexOf('.'), 0));
-        return originPackage.equals(Invocations.class.getPackageName()) || origin.startsWith("de.tum.cit.ase.ares.");
+        return originPackage.equals(Invocations.class.getPackageName()) || origin.startsWith(ARES);
+    }
+
+    /** @return the name of the class of the innermost frame, or an empty text without a stack trace */
+    private static String origin(Throwable t) {
+        StackTraceElement[] trace = t.getStackTrace();
+        return trace.length == 0 ? "" : trace[0].getClassName();
     }
 
     /**

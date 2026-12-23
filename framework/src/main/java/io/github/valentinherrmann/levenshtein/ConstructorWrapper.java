@@ -322,6 +322,8 @@ public class ConstructorWrapper<T> extends Wrapper<T>
      *                 Ares, an {@link AssertionError} and an error of the virtual machine (e.g.
      *                 {@link StackOverflowError}) are only accepted if exactly that kind is expected, not for a
      *                 supertype such as {@link RuntimeException} or {@link Throwable}.
+     *                 An exception of the student with a security violation of Ares among its causes is not
+     *                 accepted: the violation is passed on.
      *                 The exception of a task in another thread is accepted inside its
      *                 {@link java.util.concurrent.ExecutionException} or
      *                 {@link java.util.concurrent.CompletionException}, too, and returned without that wrapper.

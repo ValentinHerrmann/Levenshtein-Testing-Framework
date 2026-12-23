@@ -76,6 +76,156 @@ public final class RobustnessFixtures {
         @Override public synchronized Throwable getCause() { throw new SecurityException("forbidden by the sandbox"); }
     }
 
+    /** An exception like the one with which Ares blocks an operation. */
+    public static SecurityException blocked() {
+        SecurityException blocked = new SecurityException("blocked by Ares\n(second line)");
+        blocked.setStackTrace(new StackTraceElement[] {
+                new StackTraceElement("de.tum.cit.ase.ares.api.aop.Advice", "check", "Advice.java", 1)});
+        return blocked;
+    }
+
+    private static int blockedValue() { throw blocked(); }
+
+    /** A static attribute whose initial value needs an operation that Ares blocks; one class per test that uses it. */
+    public static class BlockedInit {
+        public static int value = blockedValue();
+
+        public BlockedInit() { }
+    }
+
+    /** Like {@link BlockedInit}. */
+    public static class BlockedInitOfAMethod {
+        public static int value = blockedValue();
+
+        public static int twice(int x) { return 2 * x; }
+    }
+
+    /** The static attribute of the superclass is initialised first. */
+    public static class ExtendsBlockedInit extends BlockedInitOfASuperclass {
+        public ExtendsBlockedInit() { }
+        public static int twice(int x) { return 2 * x; }
+    }
+
+    /** Like {@link BlockedInit}. */
+    public static class BlockedInitOfASuperclass {
+        public static int value = blockedValue();
+    }
+
+    /** A static initializer that wraps the exception of Ares itself. */
+    public static class BlockedInitWrapped {
+        public static int value;
+
+        static {
+            try {
+                value = blockedValue();
+            }
+            catch (Exception e) {
+                throw new IllegalStateException("no value", e);
+            }
+        }
+
+        public BlockedInitWrapped() { }
+        public static int twice(int x) { return 2 * x; }
+    }
+
+    private static int blockedValueWrapped() {
+        try {
+            return blockedValue();
+        }
+        catch (Exception e) {
+            throw new IllegalStateException("no value", e);
+        }
+    }
+
+    /** Like {@link BlockedInitWrapped}; first used by reading its attribute. */
+    public static class BlockedInitWrappedRead {
+        public static int value = blockedValueWrapped();
+    }
+
+    /** Like {@link BlockedInitWrapped}; first used by writing its attribute. */
+    public static class BlockedInitWrappedWritten {
+        public static int value = blockedValueWrapped();
+    }
+
+    /** Like {@link BlockedInitWrapped}; first used by recording the initial value of its attribute. */
+    public static class BlockedInitWrappedReset {
+        public static int value = blockedValueWrapped();
+    }
+
+    /** Student code that uses {@link BlockedInitWrapped}. */
+    public static class UsesBlockedInitWrapped {
+        public int use() { return BlockedInitWrapped.value; }
+    }
+
+    /** Like {@link BlockedInit}. */
+    public static class BlockedInitWritten {
+        public static int value = blockedValue();
+    }
+
+    /** Like {@link BlockedInit}, but without a constructor that the framework can call. */
+    public static class BlockedInitWithoutConstructor {
+        public static int value = blockedValue();
+
+        public BlockedInitWithoutConstructor(int x) { }
+
+        public class Inner { }
+    }
+
+    /** Like {@link BlockedInit}. */
+    public abstract static class BlockedInitAbstract {
+        public static int value = blockedValue();
+    }
+
+    /** Student code that uses {@link BlockedInitUsed}. */
+    public static class UsesBlockedInit {
+        public int use() { return BlockedInitUsed.value; }
+    }
+
+    /** Like {@link BlockedInit}. */
+    public static class BlockedInitUsed {
+        public static int value = blockedValue();
+    }
+
+    /** Like {@link OverflowingInit}, with a constructor. */
+    public static class OverflowingInitCreated {
+        private static int counter = overflow();
+
+        public OverflowingInitCreated() { }
+
+        private static int overflow() { throw new StackOverflowError(); }
+    }
+
+    /** A static attribute of a class whose static initializer throws a {@link SecurityException} of the student. */
+    public static class OwnSecurityExceptionInInit {
+        public static int value = own();
+    }
+
+    /** Like {@link OwnSecurityExceptionInInit}, with a constructor. */
+    public static class OwnSecurityExceptionInInitCreated {
+        public static int value = own();
+
+        public OwnSecurityExceptionInInitCreated() { }
+    }
+
+    private static int own() { throw new SecurityException("own"); }
+
+    /** An exception of the student with an own text that is no wrapper of another thread; its cause may be anything. */
+    public static class ImportFailed extends RuntimeException {
+        public ImportFailed(Throwable cause) { super("import failed", cause); }
+    }
+
+    /** An exception that is no wrapper of another thread and whose {@code getCause()} always throws a new exception. */
+    public static class CauseThrows extends RuntimeException {
+        private final transient java.util.function.Supplier<RuntimeException> thrown;
+        public CauseThrows(java.util.function.Supplier<RuntimeException> thrown) { this.thrown = thrown; }
+        @Override public synchronized Throwable getCause() { throw thrown.get(); }
+    }
+
+    /** A {@link SecurityException} of the student whose stack trace cannot be read. */
+    public static class OwnSecurityException extends SecurityException {
+        @Override public StackTraceElement[] getStackTrace() { throw new IllegalStateException("no stack trace"); }
+    }
+
     /** An error of a static initializer that is its own cause. */
     public static class EndlessInitializerError extends ExceptionInInitializerError {
         @Override public Throwable getCause() { return new ExecutionException(new EndlessInitializerError()); }

@@ -141,6 +141,101 @@ class InvocationsTest {
     }
 
     @Test
+    void theMessageOfAresIsShownWhateverWrapsItsException() {
+        SecurityException blocked = RobustnessFixtures.blocked();
+        for (Throwable t : List.of(blocked, new ExecutionException(blocked), new RuntimeException(blocked),
+                new RuntimeException(new ExecutionException(blocked)), new RobustnessFixtures.ImportFailed(blocked),
+                new ExceptionInInitializerError(blocked), new ExecutionException(new ExceptionInInitializerError(blocked)),
+                new SecurityException(blocked), new AssertionError("wrapped", blocked), new Error(blocked),
+                new RobustnessFixtures.OwnSecurityException().initCause(blocked),
+                new RobustnessFixtures.CauseThrows(() -> new IllegalStateException(blocked)))) {
+            String name = t.toString();
+            assertThat(Invocations.unwrap(t)).as(name).isSameAs(blocked);
+            assertThatThrownBy(() -> Invocations.rethrowIfCritical(t)).as(name).isSameAs(blocked);
+            for (Class<? extends Throwable> expected : List.of(Throwable.class, RuntimeException.class, Error.class,
+                    ExecutionException.class, RobustnessFixtures.ImportFailed.class, IllegalStateException.class)) {
+                assertThat(Invocations.findExpected(expected, t)).as(name).isNull();
+            }
+        }
+        // an own subclass of SecurityException is an ordinary exception of the student, too
+        Throwable denied = new RobustnessFixtures.OwnSecurityException().initCause(blocked);
+        assertThat(Invocations.findExpected(RobustnessFixtures.OwnSecurityException.class, denied)).isNull();
+        // asked for exactly that kind, it is the expected outcome, as in the same thread
+        assertThat(Invocations.findExpected(SecurityException.class, new ExecutionException(blocked))).isSameAs(blocked);
+        assertThatThrownBy(() -> Invocations.describeValue(new Object() {
+            @Override public String toString() { throw new RuntimeException(blocked); }
+        })).isSameAs(blocked);
+    }
+
+    @Test
+    void ownSecurityExceptionAsCauseIsAnOrdinaryException() {
+        SecurityException own = new SecurityException("wrong password");
+        SecurityException withoutTrace = new SecurityException("wrong password");
+        withoutTrace.setStackTrace(new StackTraceElement[0]);
+        for (SecurityException cause : List.of(own, withoutTrace, new RobustnessFixtures.OwnSecurityException())) {
+            for (Throwable t : List.of(new IllegalStateException(cause), new RobustnessFixtures.ImportFailed(cause),
+                    new ExceptionInInitializerError(cause), new Exception(new ExecutionException(cause)),
+                    new RobustnessFixtures.CauseThrows(() -> cause))) {
+                assertThat(Invocations.unwrap(t)).isSameAs(t);
+                assertThatCode(() -> Invocations.rethrowIfCritical(t)).doesNotThrowAnyException();
+                assertThat((Throwable) Invocations.findExpected(t.getClass(), t)).isSameAs(t);
+                assertThat(Invocations.findExpected(Throwable.class, t)).isSameAs(t);
+            }
+        }
+        // an exception of Ares that blocks nothing, e.g. a failed check, is no blocked operation either
+        IllegalStateException other = new IllegalStateException("other");
+        other.setStackTrace(RobustnessFixtures.blocked().getStackTrace());
+        IllegalStateException t = new IllegalStateException(other);
+        assertThat(Invocations.unwrap(t)).isSameAs(t);
+        // the other critical causes are only looked for in the wrappers of other threads
+        RuntimeException assertion = new RuntimeException(new AssertionError("a"));
+        assertThatCode(() -> Invocations.rethrowIfCritical(assertion)).doesNotThrowAnyException();
+        assertThat(Invocations.findExpected(RuntimeException.class, assertion)).isSameAs(assertion);
+    }
+
+    @Test
+    @Timeout(10)
+    void theSearchForTheExceptionOfAresEnds() {
+        Exception a = new Exception("a");
+        Exception b = new Exception("b", a);
+        a.initCause(b);
+        assertThat(Invocations.unwrap(a)).isSameAs(a);
+        // getCause() throws the exception itself, or a new one each time
+        RobustnessFixtures.CauseThrows[] self = new RobustnessFixtures.CauseThrows[1];
+        self[0] = new RobustnessFixtures.CauseThrows(() -> self[0]);
+        assertThat(Invocations.unwrap(self[0])).isSameAs(self[0]);
+        assertThat(Invocations.findExpected(RuntimeException.class, self[0])).isSameAs(self[0]);
+
+        SecurityException blocked = RobustnessFixtures.blocked();
+        Throwable atLimit = blocked;
+        for (int i = 1; i < 100; i++) {
+            atLimit = new RuntimeException("level " + i, atLimit);
+        }
+        assertThat(Invocations.unwrap(atLimit)).isSameAs(blocked);
+    }
+
+    @Test
+    void textThatTheJvmKeepsOfAFailedInitialisation() {
+        SecurityException blocked = RobustnessFixtures.blocked();
+        ExceptionInInitializerError kept = new ExceptionInInitializerError(
+                "Exception java.lang.SecurityException: a [in thread \"b\"]\nc [in thread \"main\"]");
+        NoClassDefFoundError later = new NoClassDefFoundError("Could not initialize class A");
+        later.initCause(kept);
+        assertThat(Invocations.unwrap(later)).isSameAs(later); // an own SecurityException of the student
+        kept.setStackTrace(blocked.getStackTrace());
+        assertThat(Invocations.unwrap(later)).isExactlyInstanceOf(SecurityException.class)
+                .hasMessage("a [in thread \"b\"]\nc")
+                .satisfies(t -> assertThat(t.getStackTrace()).isEqualTo(blocked.getStackTrace()));
+        ExceptionInInitializerError cut = new ExceptionInInitializerError("Exception java.lang.SecurityException: very lo");
+        cut.setStackTrace(blocked.getStackTrace());
+        assertThat(Invocations.unwrap(cut)).isExactlyInstanceOf(SecurityException.class).hasMessage("very lo");
+        ExceptionInInitializerError other = new ExceptionInInitializerError(
+                "Exception java.lang.IllegalStateException: a [in thread \"main\"]");
+        other.setStackTrace(blocked.getStackTrace());
+        assertThat(Invocations.unwrap(other)).isSameAs(other);
+    }
+
+    @Test
     void describeShowsTheExceptionInsideAWrapperOfAnotherThread() {
         IllegalStateException cause = new IllegalStateException("boom");
         assertThat(Invocations.describe(new ExecutionException(cause)))

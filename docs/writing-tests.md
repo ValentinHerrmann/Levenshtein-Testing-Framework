@@ -202,8 +202,9 @@ behaviour test.
 * Arrays and collections with more than ten elements are shortened in the `Input:` line
   (`[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, … (+90)]`). They are shown as they were passed, even if the student's code
   changed them; so is the text of a `StringBuilder`.
-* Ares security violations are passed through unchanged, also when a student's `toString()` causes one while
-  the message is built. A `toString()` that throws anything else is shown with the class of the object and the
+* Ares security violations are passed through unchanged, also if the student's code wraps them in another exception
+  (see [Blocked operations](#blocked-operations)) and when a student's `toString()` causes one while the message is
+  built. A `toString()` that throws anything else is shown with the class of the object and the
   type of what it threw, e.g. an endlessly recursing one as `Playlist (toString() threw StackOverflowError)`.
   The `getMessage()` of a student's own exception class is treated the same way
   (`(getMessage() threw IllegalStateException)`), and a message of more than 1000 characters is cut.
@@ -232,7 +233,8 @@ the exception type.
 A security violation reported by Ares, an `AssertionError` and an error of the virtual machine
 (`StackOverflowError`, `OutOfMemoryError`, ...) only count if you expect exactly that kind. With a supertype
 such as `RuntimeException.class` or `Throwable.class`, a security violation is still passed on and a stack
-overflow still fails the test.
+overflow still fails the test. An exception with Ares' exception as cause does not count as the expected one, see
+[Blocked operations](#blocked-operations).
 
 If the student throws an own class with the simple name of the expected one (e.g. an own
 `IllegalArgumentException`), also in [another thread](#exceptions-from-other-threads), the `Expected:` and
@@ -243,6 +245,25 @@ IllegalArgumentException e = carWrapper.constructor()
         .invokeExpectingException(IllegalArgumentException.class, -1.0);
 assertThat(e.getMessage()).contains("price");
 ```
+
+### Blocked operations
+
+If Ares blocks an operation of the student's code (e.g. a file or a thread that the policy does not permit), the test
+shows the message of Ares, no matter how its exception arrives:
+
+* It may be the cause of any other exception, also through several levels, e.g. after
+  `catch (ExecutionException e) { throw new RuntimeException(e); }`. A test that expects the outer exception fails with
+  the message of Ares, too.
+* It may end a static initialiser, e.g. in `static final List<String> LINES = Files.readAllLines(path)` or a method that
+  this line calls. The JVM reports the reason only for the first use of the class; the framework normally shows the
+  message of Ares for later uses, too.
+
+A `SecurityException` that the student's code creates itself is an ordinary cause: a method that throws
+`new LoginException("denied", new SecurityException("wrong password"))` passes a test that expects `LoginException`.
+Thrown directly, or in a task of another thread, it only counts if you expect `SecurityException.class`.
+
+If a correct solution needs the operation, permit it in the policy, see
+[Permissions for files and threads](ares-setup.md#5-permissions-for-files-and-threads).
 
 ### Exceptions from other threads
 
@@ -275,7 +296,8 @@ inside it (also through several wrappers):
   matches.
 
 Only these two types (and their subclasses) are looked into: a `RuntimeException` with a cause is reported as it
-is. An exception of a task whose result the student's code never asks for does not reach the test.
+is, unless the cause is a [blocked operation](#blocked-operations). An exception of a task whose result the student's
+code never asks for does not reach the test.
 
 ### Many generated inputs
 

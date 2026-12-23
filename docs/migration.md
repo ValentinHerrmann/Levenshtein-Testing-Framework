@@ -14,7 +14,7 @@ If you start a new exam, you do not need this page: the other guides describe th
 ## Unreleased
 
 Changes since 2026.12.0. Existing tests need no change, except tests about copies of arrays (see the first entry).
-Most entries only change student-facing texts; the first eight can change results, and so can the new settings for
+Most entries only change student-facing texts; the first nine can change results, and so can the new settings for
 getters and setters with another name and for attributes declared again, which are off by default.
 
 * **More types deviate instead of being missing** (#53, #56): one rule holds for attributes, return types and
@@ -67,6 +67,16 @@ getters and setters with another name and for attributes declared again, which a
   * `Actual:` reads `ExecutionException: IllegalStateException: boom` (before:
     `ExecutionException: java.lang.IllegalStateException: boom`). An own exception class with the simple name of
     the expected one is shown with its full name inside the wrapper, too.
+* **Message of Ares for wrapped exceptions** (#75): if Ares blocks an operation, the test shows the message of Ares also
+  if its exception is the cause of any other exception, or if the operation runs in a static initialiser. See
+  [Blocked operations](writing-tests.md#blocked-operations).
+  * `invokeExpectingException` passes the exception of Ares on instead of accepting the outer one, e.g. a
+    `RuntimeException` around it (before: the test passed). If this fails a correct solution, the policy lacks a
+    permission that the solution needs. A `SecurityException` that the student's code creates itself is not affected.
+  * If the static initialiser of a class fails for another reason, a call of its constructor or static method reports
+    "Class C cannot be used because the initialisation of its static attributes fails. Error: ..." with the exception
+    (before: Ares' "Could not invoke the method ..." without it, and "NoClassDefFoundError: Could not initialize class
+    C" for later calls).
 * **`StringBuilder` like a string** (#62): every `CharSequence` is shown in double quotes, so an empty
   `StringBuilder` is `""` (before: an empty line), and the `Input:` line shows the text of a `StringBuilder` as it
   was passed. `testGettersSetters` compares a `StringBuilder` or `StringBuffer` by its text: a getter or setter

@@ -565,6 +565,7 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
             return MockClasses.allocate(outer);
         }
         catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            Invocations.rethrowIfCritical(e);
             return fail(Messages.CLASS_INSTANTIATION_FAILED.format(outer.getSimpleName()) + "\n" + Invocations.describe(e));
         }
     }
@@ -786,6 +787,7 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
             return MockClasses.allocate(c);
         }
         catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            Invocations.rethrowIfCritical(e);
             return fail(Messages.CLASS_INSTANTIATION_FAILED.format(name.expected) + "\n" + Invocations.describe(e));
         }
     }
