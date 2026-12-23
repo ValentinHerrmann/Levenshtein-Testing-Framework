@@ -42,7 +42,7 @@ class CodeCheckTest {
 
     /** @return the class loader of the compiled fixtures */
     ClassLoader fixtures() {
-        return CodeCheckTest.class.getClassLoader();
+        return JavacFixtures.LOADER;
     }
 
     @BeforeEach

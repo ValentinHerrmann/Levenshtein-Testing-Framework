@@ -40,8 +40,9 @@ The framework's own tests are checked with [PIT](https://pitest.org) mutation te
 code in small ways (e.g. `<` to `<=`, a condition to `true`) and reruns the tests; a change no test notices
 ("surviving mutant") points to a missing test or a bug. Only framework classes are mutated, never the examples.
 CI's `mutation` job fails below `mutationThreshold` in the `mutation` profile of `framework/pom.xml` and uploads
-the HTML report as the `pit-report` artifact. Raise the threshold when new tests kill more mutants; never lower it
-to make a change pass.
+the HTML report as the `pit-report` artifact. The profile does not run the tests separately: PIT runs all of them
+first and fails if one fails, except `RealOutOfMemoryTest`, which only runs without the profile. Raise the threshold
+when new tests kill more mutants; never lower it to make a change pass.
 
 ## Releases
 

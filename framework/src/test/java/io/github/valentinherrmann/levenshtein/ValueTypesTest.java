@@ -35,7 +35,7 @@ class ValueTypesTest {
     private static final ClassDesc FIRST = ClassDesc.of("First");
     private static final ClassDesc SECOND = ClassDesc.of("Second");
 
-    /** @return the class loader of the compiled fixtures */
+    /** @return the class loader of the checked classes: all test classes, because the fixtures lack 23 opcodes */
     ClassLoader fixtures() {
         return ValueTypesTest.class.getClassLoader();
     }
