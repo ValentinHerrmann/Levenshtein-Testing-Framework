@@ -57,6 +57,13 @@ Work through the checklist in [Debugging a non-match](matching.md#debugging-a-no
 the parameters of a method (same number and order), claiming by other wrappers, and inherited vs. declared
 methods.
 
+### The student's getter is called `isPrice()` or `price()` instead of `getPrice()`
+
+By default, the method is `MISSING`: the name differs by more than a typo. With
+`LevenshteinSettings.setGettersSettersAcceptOtherNames(true)`, it is a deviation instead: its structural test
+fails, and behavioural tests use it. The types must be exactly the expected ones, see
+[Getters and setters with another name](matching.md#getters-and-setters-with-another-name).
+
 ### A structural test fails although the behavioural tests pass
 
 Intended: the element `DEVIATES`. The student loses the structural point, not the behavioural ones.
@@ -81,7 +88,9 @@ harmless, mark it as optional with a `?` suffix (`"public", "final?"`). See [Mod
 
 ### Extra members in the student code?
 
-They are ignored. Only an additional *interface* and additional *modifiers* are reported as `DEVIATES`.
+They are ignored. Only an additional *interface* and additional *modifiers* are reported as `DEVIATES`, and, with
+`LevenshteinSettings.setRedeclaredAttributesDeviate(true)`, an
+[attribute declared again in the subclass](matching.md#an-attribute-declared-again-in-the-subclass).
 
 ### There is no `Attributes[...]` test for one of my classes
 
@@ -143,6 +152,13 @@ per group, see [Partial points with case groups](writing-tests.md#partial-points
 Use `assertRecursive()`, `assertUsesStreams()`, `assertNoLoops()` and `assertNoStreams()` of the wrappers. They look
 only at how the code is written, so always combine them with a behaviour test, see
 [Recursion, loops and streams](writing-tests.md#recursion-loops-and-streams).
+
+### A test fails with a `NullPointerException` although `setValue` set the attribute
+
+Check whether the student's subclass declares the attribute again: its methods then use their own attribute, which
+`setValue` does not write by default. With `LevenshteinSettings.setRedeclaredAttributesDeviate(true)` the report of
+the class names it, and `setValue` writes both, see
+[An attribute declared again in the subclass](matching.md#an-attribute-declared-again-in-the-subclass).
 
 ### Results depend on the order of the tests
 

@@ -9,6 +9,8 @@ How a wrapper finds the student's element and grades it as `EXACT`, `DEVIATES` o
 * `int`/`Integer`, two numeric types (`int`/`long`/`double`, ...), arrays of a primitive type and its wrapper
   (`int[]`/`Integer[]`) and a more general type (`Object` for `String`) **deviate**; other types do not match.
 * Methods are found by name **and** parameters; return type and modifiers are only graded afterwards.
+* Optionally, a getter or setter is also found under
+  [another common name](#getters-and-setters-with-another-name), e.g. `isPrice()` for `getPrice()`.
 * Every missing or unexpected modifier **deviates**; a `?` suffix makes a modifier optional.
 * Every part is `EXACT`, `DEVIATES` or `MISSING`; the **worst** part is the verdict.
 * `DEVIATES` fails the structural test, but behavioural tests still run on the student's element.
@@ -23,7 +25,7 @@ verdict of the wrapper is the **worst** part (`MISSING` beats `DEVIATES` beats `
 | State | Meaning | Examples |
 |---|---|---|
 | `EXACT` | Matches the specification | `price` / `price` |
-| `DEVIATES` | Found with small differences; the structural test fails, behavioural tests use the actual element | `calculateCost` / `calculateCots`, `int` / `Integer`, `protected` instead of `public`, inherited indirectly, additional interface, any missing or unexpected modifier |
+| `DEVIATES` | Found with small differences; the structural test fails, behavioural tests use the actual element | `calculateCost` / `calculateCots`, `int` / `Integer`, `protected` instead of `public`, inherited indirectly, additional interface, any missing or unexpected modifier, `getPrice` / `isPrice` (only with [other names](#getters-and-setters-with-another-name)) |
 | `MISSING` | Not found or not usable as specified; the structural test and every behavioural test that needs it fail | name too different, `String` vs. `int` |
 
 (`UNCHECKED` is an internal "not looked up yet" state. It never wins an aggregation and is never shown.)
@@ -184,7 +186,7 @@ difference from the specified modifiers makes the structural test fail, but neve
 | Situation | Verdict | Behavioural tests |
 |---|---|---|
 | all expected modifiers present, nothing else | `EXACT` | |
-| an expected modifier is missing (`static`, `public`, `final`, `abstract`, ...) | `DEVIATES`, "missing modifier: ..." | a method or attribute that should be `static` is used on the default object (or the object passed in) |
+| an expected modifier is missing (`static`, `public`, `final`, `abstract`, ...) | `DEVIATES`, "missing modifier: ..." | a method or attribute that should be `static` is used on the default object (or the object passed in), see [Members that are expected to be `static`](independent-tests.md#members-that-are-expected-to-be-static) |
 | the element has a modifier that is neither expected, optional nor implicit (`static`, `final`, `abstract`, `synchronized`, `transient`, `volatile`, `native`, `interface`) | `DEVIATES`, "unexpected modifier: ..." | run with the element as it is, see below |
 | no modifier expected, but the element is `public`, `protected` or `private` | `DEVIATES` (no modifier means package-private) | |
 
@@ -289,7 +291,9 @@ A method is identified by its **name and its parameter types together**. This is
 flowchart TD
     B{"Exact name and<br/>parameters exist?"} -- yes --> X[/"name EXACT<br/>parameters EXACT"/]
     B -- no --> D{"Candidate found?<br/>(rules below)"}
-    D -- no --> M[/"MISSING"/]
+    D -- no --> A{"Getter or setter under<br/>another common name?"}
+    A -- yes --> F
+    A -- no --> M[/"MISSING"/]
     D -- yes --> F[/"closest candidate<br/>DEVIATES"/]
     X --> G["Grade return type and modifiers<br/>Verdict = worst part"]
     F --> G
@@ -321,6 +325,39 @@ A candidate with an array of the other element type or a more general parameter 
 one: for an expected `transfer(Forward)`, the misspelt `transfr(Forward)` wins over `transfer(Object)`. Among such
 candidates the same order applies; an array of the other element type is closer than a more general type, and the
 least general type is the closest (`Player` before `Object` for `Forward`, if `Forward extends Player`).
+
+### Getters and setters with another name
+
+This is **off by default**. With
+`LevenshteinSettings.setGettersSettersAcceptOtherNames(true)`, an expected getter or setter for which there is no
+[candidate](#how-the-candidate-is-chosen) by name may be found under another common name of the same attribute.
+It is one setting for all method wrappers.
+
+| Expected | Also found as |
+|---|---|
+| `double getPrice()` | `price()`, `isPrice()` |
+| `boolean isOpen()` | `open()`, `getOpen()` |
+| `void setPrice(double)` | `price(double)` |
+
+The method is only taken if all of these hold:
+
+* The expected method is a getter (`get...` or `is...`, no parameters, a result) or a setter (`set...`, one
+  parameter, `void`), and the rest of its name does not start with a lower-case letter (`issue()`, `settle(int)`
+  and `getaway()` are neither).
+* The student's method has one of the names above, or the expected name in another case (`setx(int)` for
+  `setX(int)`); upper and lower case do not matter.
+* Its parameter and return types are **exactly** the expected ones. Another name together with another type stays
+  `MISSING`.
+* It is declared in the class, and no other `MethodWrapper` of the class accepts it (by name and parameters) or
+  expects exactly its name.
+* Exactly one method qualifies: with both `isPrice()` and `price()`, `getPrice()` stays `MISSING`.
+
+The method is then used like a misspelt one: its name `DEVIATES`, the structural test fails and reports it, and
+behavioural tests (`invoke`, `testGettersSetters`, mocks) run on it. A method that is found by its name, also
+with a typo, always comes first.
+
+If the exercise expects an action with the signature of a getter or setter (e.g. `boolean open()` next to
+`isOpen()`), declare a wrapper for it as well: a method that another wrapper expects is not used.
 
 ### Overloads
 
@@ -460,7 +497,9 @@ The expected interfaces are compared by the classes their wrappers found:
 | the student implements an **additional** interface | `DEVIATES` |
 | an expected interface is not implemented at all | `MISSING` |
 
-Extra *members* (fields, methods) in the student's class are ignored; only an extra interface is reported.
+Extra *members* (fields, methods) in the student's class are ignored, except for an
+[attribute declared again](#an-attribute-declared-again-in-the-subclass) if that setting is on; only an extra
+interface is reported.
 
 A class is usable in behavioural tests as soon as it has been **found**, even if its superclass or
 interfaces deviate.
@@ -468,6 +507,35 @@ interfaces deviate.
 A found class with a `MISSING` superclass or interface is reported as `DEVIATION` with its signature and one
 line per missing part (`missing superclass: Base`, `missing interface: Drivable`). Its verdict stays
 `MISSING`, so scores do not change.
+
+### An attribute declared again in the subclass
+
+A student's subclass may declare an attribute that it already inherits, e.g. `items` in `Shop extends Storage`. The
+class then has two attributes of that name: the methods of `Shop` use their own, the ones of `Storage` the inherited
+one. By default this is ignored like every extra member. With
+`LevenshteinSettings.setRedeclaredAttributesDeviate(true)` it is a deviation of the subclass:
+
+```text
+⚠️ DEVIATION ⚠️ in package org.example.exam
+The structural test fails because of this. Other tests that need this class use the actual class.
+Expect:	public class Shop extends Storage
+Actual:	public class Shop extends Storage
+attribute declared again: items (already in superclass Storage)
+```
+
+* The superclass must be given as a wrapper with attribute wrappers; its superclass wrappers count too. The name is
+  that of the attribute found in the superclass. Its visibility, type and `static` do not matter.
+* Nothing is reported if an attribute wrapper of the subclass accepts that name, or if the student's class does not
+  extend the class with the attribute. A class without a wrapper is not checked.
+* `setValue` of the superclass's attribute wrapper also writes the attributes that declare it again in the classes of
+  the object, if they have the same type and are neither `static` nor `final`. Both get the same value, so changes to
+  an array are visible through both.
+* `getValue` reads the superclass attribute only. A method that *replaces* the value of its own attribute does not
+  change what the test reads.
+* Do not switch the setting on if the specification expects an attribute of the same name in **both** classes:
+  `setValue` of the superclass wrapper would overwrite the subclass attribute.
+* A private attribute of the superclass is not visible in the subclass, so an attribute of the same name there can be
+  correct Java, e.g. a helper with another meaning. It is reported and written all the same.
 
 ## From verdict to tests
 
@@ -487,7 +555,8 @@ If a wrapper reports `MISSING` although the student "obviously" has the element:
 
 1. **Name.** Compute `distance * 100 / maxLength` and compare it with the threshold. Remember that a swap of
    two letters is two edits. For attributes and methods the report shows this percentage in its
-   [`Closest:` line](#the-closest-name-of-a-missing-element).
+   [`Closest:` line](#the-closest-name-of-a-missing-element). A getter or setter under another common name is only
+   found [if the setting allows it](#getters-and-setters-with-another-name).
 2. **Parameters (methods and constructors).** Same number of parameters? Same order? A `String` where you
    expect an `int` makes it a different method; `long` or `Object` for `int` and `Integer[]` for `int[]` only
    deviate. A more specific type (`Forward` for `Player`) does not match.

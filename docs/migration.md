@@ -14,7 +14,8 @@ If you start a new exam, you do not need this page: the other guides describe th
 ## Unreleased
 
 Changes since 2026.12.0. Existing tests need no change, except tests about copies of arrays (see the first entry).
-Most entries only change student-facing texts; the first five can change results.
+Most entries only change student-facing texts; the first five can change results, and so can the new settings for
+getters and setters with another name and for attributes declared again, which are off by default.
 
 * **More types deviate instead of being missing** (#53, #56): one rule holds for attributes, return types and
   parameters, see [Types](matching.md#types). The structural tests of these elements still fail, but behavioural
@@ -115,6 +116,18 @@ Most entries only change student-facing texts; the first five can change results
 * **Exception messages**: the module and class loader part of a JVM message (`(A and B are in unnamed module
   of loader 'app')`) is left out; a failure of the framework raised inside student code is shown without the
   `AssertionError:` prefix.
+* **New: getters and setters with another name** (#56): with
+  `LevenshteinSettings.setGettersSettersAcceptOtherNames(true)`, an expected getter or setter that is not found by
+  its name may be found under another common name with exactly the expected types (e.g. `isPrice()` or `price()`
+  for `getPrice()`), as a deviation, see
+  [Getters and setters with another name](matching.md#getters-and-setters-with-another-name). The setting is off by
+  default; without it, nothing changes.
+* **New: attributes declared again in a subclass** (#56): with
+  `LevenshteinSettings.setRedeclaredAttributesDeviate(true)`, an attribute that a student's subclass declares again,
+  although the test expects it in the superclass only, is a deviation of the subclass, and `setValue` writes both
+  attributes, see
+  [An attribute declared again in the subclass](matching.md#an-attribute-declared-again-in-the-subclass). The setting
+  is off by default; without it, nothing changes.
 * **New: partial points** (#57): `Failure.caseGroupTestFactory` creates one test per case group. To split an
   existing test that uses `Failure.forEachCase`, turn it into a `@TestFactory` and name the groups; the new tests
   need weights in Artemis, and the old test disappears. See

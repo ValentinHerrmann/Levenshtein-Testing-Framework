@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static io.github.valentinherrmann.levenshtein.Utils.*;
@@ -61,6 +63,21 @@ public class MethodWrapper<T, R> extends Wrapper<T>
      * used. A method that another wrapper accepts is not taken, unless only this one expects exactly its name.
      */
     private Method otherTypes;
+
+    /**
+     * Set for the wrappers of {@link #expecting}: another name and another type are two mistakes, so such a wrapper
+     * does not take a getter or setter under another common name.
+     */
+    private boolean noOtherAccessorNames;
+
+    /**
+     * Whether {@link #method} was taken under another common name (see {@link #otherAccessor}): without that setting
+     * the method would be missing. Set when the method is checked.
+     */
+    boolean foundByOtherName;
+
+    /** Splits the name of a getter or setter; an attribute name that starts with a lower-case letter is none ({@code issue}). */
+    private static final Pattern ACCESSOR = Pattern.compile("(get|is|set)([^\\p{Ll}].*)");
 
     /**
      * Constructs a new MethodWrapper for verifying a class method.
@@ -267,7 +284,8 @@ public class MethodWrapper<T, R> extends Wrapper<T>
      * Synthetic and bridge methods are ignored, as are methods that another wrapper of the same class
      * expects exactly (so e.g. a missing {@code getMaxSpeed()} cannot take {@code getMinSpeed()}). With an array of
      * the other element type or a more general parameter, a method is also ignored if another wrapper expects its
-     * name. If none matches, a method with other parameters is only remembered for the report, see
+     * name. If none matches, a getter or setter may be taken under another common name (see
+     * {@link #otherAccessor}); otherwise a method with other parameters is only remembered for the report, see
      * {@link #otherTypes}.
      */
     private void findClosestCandidate(Class<T> clazz) {
@@ -288,6 +306,10 @@ public class MethodWrapper<T, R> extends Wrapper<T>
                         .thenComparing(Method::getName))
                 .orElse(null);
         if (best == null) {
+            best = otherAccessor(clazz);
+            foundByOtherName = best != null;
+        }
+        if (best == null) {
             otherTypes = declared.stream()
                     .filter(m -> !belongsToAnotherWrapper(m))
                     // e.g. a setter is not the getter with another type
@@ -305,6 +327,38 @@ public class MethodWrapper<T, R> extends Wrapper<T>
             // a parameter whose student class is missing cannot match
             params.existence = hasUnresolvedParameter() ? MISSING : parametersMatch(best.getParameterTypes());
         }
+    }
+
+    /** @return the common names of the expected getter or setter, or an empty list if the method is neither */
+    private List<String> accessorNames() {
+        Matcher parts = ACCESSOR.matcher(name.expected);
+        if (!parts.matches()) {
+            return List.of();
+        }
+        String attribute = parts.group(2);
+        boolean setter = parts.group(1).equals("set");
+        if (paramTypes.length != (setter ? 1 : 0) || setter != (returnType.expected == void.class)) {
+            return List.of();
+        }
+        return setter ? List.of(attribute, "set" + attribute) : List.of(attribute, "get" + attribute, "is" + attribute);
+    }
+
+    /**
+     * @return the only method that is the expected getter or setter under another common name, with exactly the
+     *         expected types and not belonging to another wrapper, or {@code null}, see
+     *         {@link LevenshteinSettings#setGettersSettersAcceptOtherNames(boolean)}
+     */
+    private Method otherAccessor(Class<?> clazz) {
+        if (noOtherAccessorNames || !LevenshteinSettings.isGettersSettersAcceptOtherNames()) {
+            return null;
+        }
+        List<String> names = accessorNames();
+        List<Method> candidates = declaredMethods(clazz).stream()
+                .filter(m -> names.stream().anyMatch(m.getName()::equalsIgnoreCase))
+                .filter(m -> Arrays.equals(paramTypes, m.getParameterTypes()) && m.getReturnType() == returnType.expected)
+                .filter(m -> !fitsAnotherWrapper(m))
+                .toList();
+        return candidates.size() == 1 ? candidates.getFirst() : null;
     }
 
     /**
@@ -677,8 +731,10 @@ public class MethodWrapper<T, R> extends Wrapper<T>
     MethodWrapper<T, ?> expecting(Class<?> otherType) {
         TypeRef other = TypeRef.ofNullableClass(otherType);
         boolean getter = paramRefs.length == 0;
-        return new MethodWrapper<>(getParentClassWrapper(), name.expected, getter ? other : returnRef,
-                getter ? paramRefs : new TypeRef[] {other}, expectedModifiers());
+        MethodWrapper<T, ?> substitute = new MethodWrapper<>(getParentClassWrapper(), name.expected,
+                getter ? other : returnRef, getter ? paramRefs : new TypeRef[] {other}, expectedModifiers());
+        substitute.noOtherAccessorNames = true;
+        return substitute;
     }
 
     /**

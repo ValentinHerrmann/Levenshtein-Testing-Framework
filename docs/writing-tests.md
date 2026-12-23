@@ -52,7 +52,9 @@ public CarWrapper(ClassWrapper<?> superClass,
 ```
 
 The superclass and interface checks compare the classes the wrappers *found*, so a deviating superclass
-name still counts. Inheriting indirectly, or implementing an additional interface, is `DEVIATES`.
+name still counts. Inheriting indirectly, or implementing an additional interface, is `DEVIATES`. An attribute that
+the student declares again in the subclass is ignored, unless you
+[report it](matching.md#an-attribute-declared-again-in-the-subclass).
 
 ## Student classes as member types
 
@@ -159,6 +161,10 @@ object that one test changed cannot decide the result of the next. To keep it ac
 `LevenshteinSettings.setNewDefaultObjectPerTest(false)`.
 
 Static members: pass `null` as the object, or use `invoke(...)` / `getValue()`.
+
+With `LevenshteinSettings.setRedeclaredAttributesDeviate(true)`, `setValue` also writes an
+[attribute declared again in a subclass](matching.md#an-attribute-declared-again-in-the-subclass), while `getValue`
+reads the superclass attribute only.
 
 ### When the student's element is missing or throws
 
@@ -311,6 +317,9 @@ void priceGettersSetters() {
 ```
 
 * A method wrapper without parameters is the getter, one with one parameter the setter (any order).
+* A getter or setter with another common name, e.g. `isPrice()` or `price()` for `getPrice()`, is missing by
+  default. It can be accepted as a deviation, see
+  [Getters and setters with another name](matching.md#getters-and-setters-with-another-name).
 * Up to three subtests run, each on a new instance: **setter -> attribute** (the setter stores the value),
   **attribute -> getter** (a value written into the attribute via reflection is returned; for a `final`
   attribute only the current value is compared) and **setter -> getter**. Subtests whose getter or setter
@@ -639,6 +648,10 @@ static {
     LevenshteinSettings.setDecimals(2);
     // testGettersSetters: equal content (false, default) or the same object (true) for reference values
     LevenshteinSettings.setGettersSettersRequireSameObject(false);
+    // getters and setters also under another common name, e.g. isPrice() for getPrice(), default: false
+    LevenshteinSettings.setGettersSettersAcceptOtherNames(false);
+    // an attribute declared again in a subclass is a deviation, default: false
+    LevenshteinSettings.setRedeclaredAttributesDeviate(false);
     // modifiers the specification does not list: DEVIATE (default) or IGNORE
     LevenshteinSettings.setUnexpectedModifiers(LevenshteinSettings.UnexpectedModifiers.DEVIATE);
     // a new default instance for every test (true, default) or one kept across tests (false)
@@ -655,6 +668,8 @@ static {
 | `set...NameDeviationThreshold` | `20` | How much of a name may differ, see [Name matching](matching.md#name-matching) |
 | `setDecimals` | `2` | Decimals of `double`/`float` values in failure blocks (the separator is always a dot) |
 | `setGettersSettersRequireSameObject` | `false` | `testGettersSetters` compares by content, or requires the very same object |
+| `setGettersSettersAcceptOtherNames` | `false` | A getter or setter that is not found by its name may be found under [another common name](matching.md#getters-and-setters-with-another-name), as a deviation |
+| `setRedeclaredAttributesDeviate` | `false` | An attribute that a subclass [declares again](matching.md#an-attribute-declared-again-in-the-subclass) is a deviation of that class, and `setValue` writes both |
 | `setNewDefaultObjectPerTest` | `true` | Every test starts with a new default instance (`getObj()`); `false` keeps it until `forceNew` is requested |
 | `setUnexpectedModifiers` | `DEVIATE` | `IGNORE` reports only an unexpected `static` of attributes and methods, and a missing expected `static` makes the element `MISSING`; see [Modifiers](matching.md#modifiers) |
 | `setModifierHint` | none | Explanation shown as `Hint: ...` below a missing modifier of a class, constructor, attribute or method. The text is shown as written (not translated) and not for unexpected modifiers; `null` or a blank text removes it. With `IGNORE` (below), an element without the expected `static` is reported as missing without a modifier line, so a hint for `static` does not appear |

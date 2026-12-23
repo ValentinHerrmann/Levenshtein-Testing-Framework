@@ -204,6 +204,18 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
     }
 
     /**
+     * {@inheritDoc}
+     * An attribute declared again (see {@link LevenshteinSettings#setRedeclaredAttributesDeviate(boolean)}) is a
+     * deviation, too.
+     */
+    @Override
+    public Existence getOverallExistence() {
+        Existence found = super.getOverallExistence();
+        // not part of the lookup: it needs the attributes of the superclass, whose types may refer to this class again
+        return redeclaredAttributes().isEmpty() ? found : Existence.worst(found, DEVIATES);
+    }
+
+    /**
      * Retrieves the actual class found via reflection.
      * Verifies existence without throwing an assertion.
      *
@@ -907,7 +919,8 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
         }
         String pkg = expectedPackage.isEmpty() ? Messages.DEFAULT_PACKAGE.get() : expectedPackage;
         return Messages.CLASS_REPORT.format(intro, pkg, meaning, expectedToString(), actualToString())
-                + modifierNotes() + missingParts();
+                + modifierNotes() + missingParts()
+                + redeclaredAttributes().stream().map(line -> line + "\n").collect(Collectors.joining());
     }
 
     /**
@@ -938,6 +951,43 @@ public abstract class ClassWrapper<T> extends Wrapper<T>
             }
         }
         return out.toString();
+    }
+
+    /**
+     * @return one report line for each attribute that this class declares again although the test expects it in a
+     *         superclass only, see {@link LevenshteinSettings#setRedeclaredAttributesDeviate(boolean)}
+     */
+    private List<String> redeclaredAttributes() {
+        List<String> lines = new ArrayList<>();
+        if (!LevenshteinSettings.isRedeclaredAttributesDeviate() || clazz == null) {
+            return lines;
+        }
+        for (ClassWrapper<?> ancestor = superClassWrapper.expected; ancestor != null;
+                ancestor = ancestor.superClassWrapper.expected) {
+            for (Wrapper<?> attribute : ancestor.getAttributeWrappers()) {
+                Field inherited = ((AttributeWrapper<?, ?>) attribute).actualField();
+                if (inherited != null && isRedeclared(inherited)) {
+                    lines.add(Messages.CLASS_REDECLARED_ATTRIBUTE.format(
+                            inherited.getName(), inherited.getDeclaringClass().getSimpleName()));
+                }
+            }
+        }
+        // two wrappers may have found the same attribute
+        return lines.stream().distinct().toList();
+    }
+
+    private boolean isRedeclared(Field inherited) {
+        Class<?> owner = inherited.getDeclaringClass();
+        if (owner == clazz || !owner.isAssignableFrom(clazz) || expectsAttributeLike(inherited.getName(), null)) {
+            return false;
+        }
+        try {
+            clazz.getDeclaredField(inherited.getName());
+            return true;
+        }
+        catch (NoSuchFieldException | LinkageError e) {
+            return false;
+        }
     }
 
     /**

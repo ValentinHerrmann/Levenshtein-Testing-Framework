@@ -9,9 +9,11 @@ import io.github.valentinherrmann.levenshtein.fixtures.ClassFixtures;
 import io.github.valentinherrmann.levenshtein.fixtures.Fixtures;
 
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -640,6 +642,221 @@ class ClassWrapperTest {
             };
             assertThat(w.getExpectedPackage()).isEmpty();
             assertThat(w.toString()).contains(" in package " + Messages.DEFAULT_PACKAGE.get());
+        }
+    }
+
+    @Nested
+    class RedeclaredAttributes {
+
+        class Storage extends W<Object> {
+            final AttributeWrapper<Object, String[]> items = new AttributeWrapper<>(this, "items", String[].class, "protected");
+            final AttributeWrapper<Object, Integer> size = new AttributeWrapper<>(this, "size", int.class, "private");
+
+            Storage() {
+                super("RedeclaredFixtures$Storage", "public", "static");
+            }
+        }
+
+        final Storage storage = new Storage();
+
+        W<Object> subclass(String simpleName, ClassWrapper<?> superClass) {
+            return new W<>("RedeclaredFixtures$" + simpleName, superClass, null, "public", "static");
+        }
+
+        @BeforeEach
+        void settingOn() {
+            LevenshteinSettings.setLanguage(LevenshteinSettings.Language.ENGLISH);
+            LevenshteinSettings.setRedeclaredAttributesDeviate(true);
+        }
+
+        private Object field(Object target, String cls, String name) throws ReflectiveOperationException {
+            java.lang.reflect.Field field = Class.forName(PKG + ".RedeclaredFixtures$" + cls).getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(target);
+        }
+
+        @Test
+        void ignoredByDefault() {
+            LevenshteinSettings.setRedeclaredAttributesDeviate(false);
+            W<Object> shop = subclass("Shop", storage);
+
+            assertThat(shop.getOverallExistence()).isEqualTo(EXACT);
+            assertThat(shop.toString()).startsWith(shop.expectedToString() + " in package ")
+                    .endsWith("Actual:\tpublic static class RedeclaredFixtures$Shop extends Storage\n");
+
+            Object obj = shop.getObj();
+            storage.items.setValue(obj, new String[] {"a"});
+            assertThatThrownBy(() -> new MethodWrapper<>(shop, "first", String.class, new Class<?>[0], "public")
+                    .invokeOnSpecificObject(obj))
+                    .hasMessageContaining("NullPointerException");
+        }
+
+        @Test
+        void deviatesAndIsNamed() {
+            W<Object> shop = subclass("Shop", storage);
+
+            assertThat(shop.getOverallExistence()).isEqualTo(DEVIATES);
+            // the order of the lines follows the attribute wrappers, as for every list of wrappers
+            String actual = "Actual:\tpublic static class RedeclaredFixtures$Shop extends Storage\n";
+            assertThat(shop.toString()).startsWith("⚠️ DEVIATION ⚠️");
+            assertThat(shop.toString().split(Pattern.quote(actual))[1].lines()).containsExactlyInAnyOrder(
+                    "attribute declared again: items (already in superclass Storage)",
+                    "attribute declared again: size (already in superclass Storage)");
+            LevenshteinSettings.setLanguage(LevenshteinSettings.Language.DEUTSCH);
+            assertThat(shop.toString()).contains(
+                    "\nAttribut erneut deklariert: items (schon in der Oberklasse Storage vorhanden)\n",
+                    "\nAttribut erneut deklariert: size (schon in der Oberklasse Storage vorhanden)\n");
+            assertThatThrownBy(() -> StructuralLevenshtein.structuralTestTemplate(List.of(shop)))
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessageContaining("Attribut erneut deklariert: items");
+        }
+
+        @Test
+        void behaviourTestsGoOn() {
+            W<Object> shop = subclass("Shop", storage);
+            MethodWrapper<Object, String> first = new MethodWrapper<>(shop, "first", String.class, new Class<?>[0], "public");
+            MethodWrapper<Object, Integer> count = new MethodWrapper<>(storage, "count", int.class, new Class<?>[0], "public");
+
+            for (Object obj : List.of(shop.getObj(), shop.mock().obj(), subclass("Corner", null).getObj())) {
+                storage.items.setValue(obj, new String[] {"a"});
+
+                assertThat(first.invokeOnSpecificObject(obj)).isEqualTo("a");
+                assertThat(count.invokeOnSpecificObject(obj)).isEqualTo(1);
+                assertThat(storage.items.getValue(obj)).containsExactly("a");
+            }
+        }
+
+        @Test
+        void attributesOfAllSuperclassesCount() {
+            class Base extends W<Object> {
+                final AttributeWrapper<Object, String[]> first = new AttributeWrapper<>(this, "itemz", String[].class, "protected");
+                final AttributeWrapper<Object, String[]> second = new AttributeWrapper<>(this, "itemx", String[].class, "protected");
+
+                Base() {
+                    super("RedeclaredFixtures$Storage", "public", "static");
+                }
+            }
+            W<Object> leaf = subclass("Leaf", subclass("Clean", new Base()));
+
+            assertThat(leaf.getOverallExistence()).isEqualTo(DEVIATES); // also: Leaf inherits Base indirectly
+            assertThat(leaf.toString()).containsOnlyOnce(
+                    "attribute declared again: items (already in superclass Storage)\n");
+        }
+
+        @Test
+        void expectedInTheSubclassIsNoDeviation() {
+            class Shop extends W<Object> {
+                final AttributeWrapper<Object, String[]> items = new AttributeWrapper<>(this, "items", String[].class, "private");
+                final AttributeWrapper<Object, String[]> similar = new AttributeWrapper<>(this, "itemz", String[].class, "private");
+
+                Shop() {
+                    super("RedeclaredFixtures$Shop", storage, null, "public", "static");
+                }
+            }
+
+            assertThat(new Shop().toString())
+                    .doesNotContain("declared again: items")
+                    .contains("declared again: size");
+        }
+
+        @Test
+        void onlyRealSuperclassesCount() {
+            W<Object> noSubclass = subclass("NoSubclass", storage);
+
+            assertThat(noSubclass.getOverallExistence()).isEqualTo(MISSING);
+            assertThat(noSubclass.toString()).contains("missing superclass").doesNotContain("declared again");
+
+            // the superclass wrapper found the class itself (the superclass is missing and its name is similar)
+            class Similar extends W<Object> {
+                final AttributeWrapper<Object, String[]> items = new AttributeWrapper<>(this, "items", String[].class, "private");
+
+                Similar() {
+                    super("RedeclaredFixtures$NoSubclasz", "public", "static");
+                }
+            }
+            assertThat(subclass("NoSubclass", new Similar()).toString()).doesNotContain("declared again");
+        }
+
+        @Test
+        void missingOrCleanIsNotReported() {
+            assertThat(subclass("Clean", storage).getOverallExistence()).isEqualTo(EXACT);
+
+            W<Object> missingSubclass = subclass("Qqqqqqqqqqqqqqqqqqqq", storage);
+            assertThat(missingSubclass.getOverallExistence()).isEqualTo(MISSING);
+            assertThat(missingSubclass.toString()).doesNotContain("declared again");
+
+            class Base extends W<Object> {
+                final AttributeWrapper<Object, String> gone = new AttributeWrapper<>(this, "description", String.class);
+
+                Base() {
+                    super("RedeclaredFixtures$Storage", "public", "static");
+                }
+            }
+            assertThat(subclass("Shop", new Base()).getOverallExistence()).isEqualTo(EXACT);
+            ClassWrapper<?> reference = ClassWrapper.reference("RedeclaredFixtures$Storage", PKG);
+            assertThat(subclass("Shop", reference).getOverallExistence()).isEqualTo(EXACT);
+        }
+
+        @Test
+        void onlyFittingAttributesAreWritten() throws ReflectiveOperationException {
+            class Base extends W<Object> {
+                final AttributeWrapper<Object, String[]> items = new AttributeWrapper<>(this, "items", String[].class, "protected");
+                final AttributeWrapper<Object, Integer> size = new AttributeWrapper<>(this, "size", int.class, "private");
+                final AttributeWrapper<Object, Object> favourite =
+                        new AttributeWrapper<>(this, "favourite", ClassWrapper.reference("RedeclaredFixtures$Shop", PKG), "protected");
+
+                Base() {
+                    super("RedeclaredFixtures$Storage", "public", "static");
+                }
+            }
+            Base base = new Base();
+            W<Object> other = subclass("OtherType", base);
+            Object obj = other.getObj();
+            Object shop = subclass("Shop", base).getObj();
+
+            assertThat(other.toString()).contains("declared again: items", "declared again: size", "declared again: favourite");
+            base.items.setValue(obj, new String[] {"a"});
+            base.size.setValue(obj, 3);
+            base.favourite.setValue(obj, shop);
+
+            assertThat(field(obj, "OtherType", "items")).isNull();
+            assertThat(field(null, "OtherType", "size")).isEqualTo(0);
+            assertThat(field(obj, "OtherType", "favourite")).isNull();
+            assertThat(base.size.getValue(obj)).isEqualTo(3);
+        }
+
+        @Test
+        void staticAttributeIsWrittenOnce() {
+            AttributeWrapper<Object, Integer> total =
+                    new AttributeWrapper<>(storage, "total", int.class, "protected", "static");
+
+            total.setValue(null, 3);
+
+            assertThat(total.getValue()).isEqualTo(3);
+            total.setValue(null, 0);
+        }
+
+        @Test
+        void theOrderOfTheLookupsDoesNotMatter() {
+            for (boolean attributeFirst : new boolean[] {true, false}) {
+                List<ClassWrapper<Object>> shop = new ArrayList<>();
+                class Base extends W<Object> {
+                    final AttributeWrapper<Object, Object> favourite =
+                            new AttributeWrapper<>(this, "favourite", () -> shop.get(0), "protected");
+
+                    Base() {
+                        super("RedeclaredFixtures$Storage", "public", "static");
+                    }
+                }
+                Base base = new Base();
+                shop.add(subclass("Shop", base));
+                if (attributeFirst) {
+                    assertThat(base.favourite.getOverallExistence()).isEqualTo(EXACT);
+                }
+
+                assertThat(shop.get(0).toString()).contains("declared again: favourite");
+                assertThat(base.favourite.getOverallExistence()).isEqualTo(EXACT);
+            }
         }
     }
 

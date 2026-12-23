@@ -101,7 +101,7 @@ supervision (`@LevenshteinTest` + `@Policy`).
 | `Mock<T>` | Test-owned overrides and call records on an object of a student class |
 | `LevenshteinTest` / `HiddenLevenshteinTest` | Composed annotations: `@Public`/`@Hidden` + `@StrictTimeout(5)` + `@MirrorOutput` + `@ExtendWith(StaticStateReset.class)` |
 | `StaticStateReset` | JUnit extension that, before each test, forgets the default instances and resets unexpectedly `static` attributes |
-| `LevenshteinSettings` | Runtime configuration: language, thresholds, decimals, getter/setter comparison, unexpected modifiers, default instance per test, hints for missing modifiers |
+| `LevenshteinSettings` | Runtime configuration: language, thresholds, decimals, getter/setter comparison and lookup, unexpected modifiers, default instance per test, attributes declared again, hints for missing modifiers |
 | `Messages` | German/English feedback texts |
 | `Utils` | Levenshtein distance, type compatibility, `safeCast` |
 | `TypeRef`, `Invocations`, `GettersSettersTest`, `MockClasses`, `StudentCode`, `CodeCheck`, `ValueTypes` (package-private) | Member types given as `ClassWrapper`, calling student code, getter/setter test, generated subclasses, reading class files, checks of loops, streams and recursion, types of the values in a call |
@@ -298,6 +298,8 @@ classDiagram
         +setAttributeNameDeviationThreshold(int percent)$
         +setDecimals(int decimals)$
         +setGettersSettersRequireSameObject(boolean same)$
+        +setGettersSettersAcceptOtherNames(boolean acceptOtherNames)$
+        +setRedeclaredAttributesDeviate(boolean deviate)$
         +setNewDefaultObjectPerTest(boolean newObjectPerTest)$
         +setUnexpectedModifiers(UnexpectedModifiers mode)$
         +setModifierHint(ElementKind kind, String modifier, String text)$

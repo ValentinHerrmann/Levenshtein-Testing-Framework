@@ -149,7 +149,8 @@ final class GettersSettersTest {
 
     /**
      * @return whether the method is missing only because its return type (getter) or parameter (setter) is
-     *         {@code type}, or is not tested; {@code false} if the method found is the one of another wrapper
+     *         {@code type}, or is not tested; {@code false} if the method found is the one of another wrapper. A method
+     *         taken under another common name counts as missing, so that setting does not change the result.
      */
     private static boolean hasOtherType(MethodWrapper<?, ?> method, Class<?> type) {
         if (method == null) {
@@ -158,7 +159,7 @@ final class GettersSettersTest {
         MethodWrapper<?, ?> other = method.expecting(type);
         boolean getter = method.getParamTypes().length == 0;
         // not method.foundWithOtherType(): that decides what the report shows, which is stricter
-        return method.getOverallExistence() == WrapperProperty.Existence.MISSING
+        return (method.getOverallExistence() == WrapperProperty.Existence.MISSING || method.foundByOtherName)
                 && other.getOverallExistence() != WrapperProperty.Existence.MISSING
                 && (getter ? other.actualReturnType() : other.getActualParamTypes()[0]) == type
                 && !isExpectedElsewhere(other);
